@@ -86,7 +86,7 @@ class InfoPanel extends StatelessWidget {
           ]),
         ),
         Expanded(
-          child: ListView(padding: const EdgeInsets.all(14), children: [
+          child: Smooth(builder: (sc) => ListView(controller: sc, padding: const EdgeInsets.all(14), children: [
             Center(
               child: GestureDetector(
                 onTap: () => onRead(t, null),
@@ -153,7 +153,7 @@ class InfoPanel extends StatelessWidget {
               row('Time reading', t.timeSpent > 0 ? humanHours(t.timeSpent) : null),
               row('Added', dateText(t.addedAt)),
             ],
-          ]),
+          ])),
         ),
       ])),
       ]),
@@ -165,14 +165,10 @@ class InfoPanel extends StatelessWidget {
           onTap: () => onRead(c, null),
           onSecondaryTapDown: (d) async {
             final prev = Library.I.previousChapters(c);
-            final v = await showMenu<String>(
-              context: context,
-              position: RelativeRect.fromLTRB(d.globalPosition.dx, d.globalPosition.dy, d.globalPosition.dx + 1, d.globalPosition.dy + 1),
-              items: [
-                PopupMenuItem(value: 'mark', child: Text(c.isRead ? 'Mark unread' : 'Mark read', style: ts())),
-                if (prev.isNotEmpty) PopupMenuItem(value: 'prev', child: Text('Mark previous as read (${prev.length})', style: ts())),
-              ],
-            );
+            final v = await showQuickMenu<String>(context, d.globalPosition, [
+              QuickItem('mark', c.isRead ? 'Mark unread' : 'Mark read', icon: c.isRead ? Icons.remove_done : Icons.done_all),
+              if (prev.isNotEmpty) QuickItem('prev', 'Mark previous as read (${prev.length})', icon: Icons.playlist_add_check),
+            ]);
             if (v == 'mark') Library.I.markRead([c], !c.isRead);
             if (v == 'prev') Library.I.markRead(prev, true);
           },

@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -106,8 +108,11 @@ class _BtnState extends State<Btn> {
 }
 
 class IconBtn extends StatelessWidget {
-  const IconBtn(this.icon, {super.key, this.onTap, this.tooltip, this.active = false, this.color, this.size = 16});
+  const IconBtn(this.icon, {super.key, this.onTap, this.tooltip, this.active = false, this.color, this.size = 16, this.box});
   final IconData icon;
+
+  /// The square it sits in (default: the control height).
+  final double? box;
   final VoidCallback? onTap;
   final String? tooltip;
   final bool active;
@@ -123,8 +128,8 @@ class IconBtn extends StatelessWidget {
           child: MouseRegion(
             cursor: onTap == null ? SystemMouseCursors.basic : SystemMouseCursors.click,
             child: Container(
-              width: lk.hControl,
-              height: lk.hControl,
+              width: box ?? lk.hControl,
+              height: box ?? lk.hControl,
               decoration: BoxDecoration(
                 color: active ? lk.tint(tk.raised, 0.2) : (h ? tk.raised2 : null),
                 borderRadius: BorderRadius.circular(lk.rControl),
@@ -147,10 +152,19 @@ class _Hover extends StatefulWidget {
 
 class _HoverState extends State<_Hover> {
   bool h = false;
+  // While the wheel is scrolling, things passing under a still pointer don't
+  // light up one after another (as in a web browser); moving the mouse does.
+  void _on() {
+    if (!h && !SmoothScroll.wheeling) setState(() => h = true);
+  }
+
   @override
   Widget build(BuildContext context) => MouseRegion(
-        onEnter: (_) => setState(() => h = true),
-        onExit: (_) => setState(() => h = false),
+        onEnter: (_) => _on(),
+        onHover: (_) => _on(),
+        onExit: (_) {
+          if (h) setState(() => h = false);
+        },
         child: widget.builder(h),
       );
 }
@@ -780,62 +794,82 @@ class Col {
 
 /// Columns whose widths can be dragged and are remembered (Settings.widths).
 /// Columns keep their widths when the window is wide, so a row's details
-/// stay close together instead of spreading across the screen.
+/// stay close together instead of spreading across the screen. Header and
+/// rows use exactly the same widths and padding, everything is left-aligned,
+/// and a thin line separates the columns.
 class ColumnSet {
   const ColumnSet(this.table, this.cols);
   final String table;
   final List<Col> cols;
 
-  double w(Col c) => Settings.I.width('$table.${c.key}', c.width).clamp(c.min, 2400);
+  static const pad = 8.0;
 
-  Widget header({String? sort, bool desc = false, ValueChanged<String>? onSort, double leading = 0}) {
+  double w(Col c) => Settings.I.width('$table.${c.key}', c.width).clamp(c.min, 2400);
+  double get total => cols.fold<double>(0, (a, c) => a + w(c));
+
+  Widget header({String? sort, bool desc = false, ValueChanged<String>? onSort}) {
     return ListenableBuilder(
       listenable: Settings.I,
       builder: (_, _) => Container(
-        height: 30,
+        height: 32,
         decoration: BoxDecoration(color: tk.panel, border: Border(bottom: BorderSide(color: tk.line))),
         child: Row(children: [
-          SizedBox(width: leading),
-          for (final c in cols) ...[
+          for (final (i, c) in cols.indexed)
             SizedBox(
-              width: w(c) - 6,
-              child: GestureDetector(
-                onTap: c.sort == null || onSort == null ? null : () => onSort(c.sort!),
-                child: MouseRegion(
-                  cursor: c.sort == null ? SystemMouseCursors.basic : SystemMouseCursors.click,
-                  child: Padding(
-                    padding: EdgeInsets.only(right: c.right ? 4 : 0),
-                    child: Row(mainAxisAlignment: c.right ? MainAxisAlignment.end : MainAxisAlignment.start, children: [
-                    Flexible(
-                        child: Text(c.label,
-                            style: ts(size: 12, w: FontWeight.w600, c: tk.sec), overflow: TextOverflow.ellipsis)),
-                    if (c.sort != null && c.sort == sort)
-                      Icon(desc ? Icons.arrow_drop_down : Icons.arrow_drop_up, size: 16, color: lk.acc),
-                  ]),
+              width: w(c),
+              child: Stack(clipBehavior: Clip.none, children: [
+                Positioned.fill(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: c.sort == null || onSort == null ? null : () => onSort(c.sort!),
+                    child: MouseRegion(
+                      cursor: c.sort == null ? SystemMouseCursors.basic : SystemMouseCursors.click,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: pad),
+                        decoration: BoxDecoration(border: i == cols.length - 1 ? null : Border(right: BorderSide(color: tk.line))),
+                        child: Row(children: [
+                          Flexible(
+                              child: Text(c.label,
+                                  style: ts(size: 12, w: FontWeight.w600, c: c.sort != null && c.sort == sort ? tk.text : tk.sec),
+                                  overflow: TextOverflow.ellipsis)),
+                          if (c.sort != null && c.sort == sort)
+                            Icon(desc ? Icons.arrow_drop_down : Icons.arrow_drop_up, size: 16, color: lk.acc),
+                        ]),
+                      ),
+                    ),
                   ),
                 ),
-              ),
+                // A wider grab area centred on the line.
+                Positioned(
+                  right: -4,
+                  top: 0,
+                  bottom: 0,
+                  width: 8,
+                  child: DragHandle(
+                    width: 8,
+                    line: false,
+                    onDrag: (dx) => Settings.I.setWidth('$table.${c.key}', (w(c) + dx).clamp(c.min, 2400)),
+                    onEnd: Settings.I.save,
+                  ),
+                ),
+              ]),
             ),
-            DragHandle(
-              onDrag: (dx) => Settings.I.setWidth('$table.${c.key}', (w(c) + dx).clamp(c.min, 2400)),
-              onEnd: Settings.I.save,
-            ),
-          ],
         ]),
       ),
     );
   }
 
   /// Cells in the same widths as the header. Pass one widget per column.
-  Widget row(List<Widget> cells, {double leading = 0}) => Row(children: [
-        SizedBox(width: leading),
+  Widget row(List<Widget> cells) => Row(children: [
         for (var i = 0; i < cols.length; i++)
-          SizedBox(
+          Container(
             width: w(cols[i]),
-            child: Padding(
-              padding: const EdgeInsets.only(right: 10),
-              child: Align(alignment: cols[i].right ? Alignment.centerRight : Alignment.centerLeft, child: cells[i]),
-            ),
+            height: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: pad),
+            decoration: BoxDecoration(
+                border: i == cols.length - 1 ? null : Border(right: BorderSide(color: tk.line.withValues(alpha: 0.55)))),
+            alignment: Alignment.centerLeft,
+            child: cells[i],
           ),
       ]);
 }
@@ -846,4 +880,284 @@ Color? rowColor(int i, {bool hover = false, bool selected = false, bool cursor =
   if (cursor) return lk.tint(tk.field, 0.1);
   if (hover) return tk.raised;
   return i.isOdd ? Color.lerp(tk.field, tk.raised, 0.45) : null;
+}
+
+
+/// Mouse-wheel scrolling like a web browser: each notch moves about 120
+/// pixels, glided over a few frames; spinning the wheel quickly piles the
+/// notches up so it covers ground fast, and the motion never restarts or
+/// stutters between notches. Each step lands on a whole screen pixel, so
+/// covers don't shimmer as they move. Touch, trackpads and dragging work as
+/// usual. (The same scrolling as Sable.)
+class SmoothScroll extends ScrollController {
+  SmoothScroll({this.speed = 2.2, this.ctrlZooms = true});
+
+  /// True while a wheel scroll is gliding (and a moment after).
+  static bool wheeling = false;
+  static Timer? _wheelEnd;
+  static void _wheel() {
+    wheeling = true;
+    _wheelEnd?.cancel();
+    _wheelEnd = Timer(const Duration(milliseconds: 350), () => wheeling = false);
+  }
+
+  final double speed;
+
+  /// Ctrl+wheel is used for something else (such as cover size).
+  final bool ctrlZooms;
+
+  @override
+  ScrollPosition createScrollPosition(ScrollPhysics physics, ScrollContext context, ScrollPosition? oldPosition) =>
+      _SmoothPosition(this, physics: physics, context: context, oldPosition: oldPosition, debugLabel: debugLabel);
+}
+
+class _SmoothPosition extends ScrollPositionWithSingleContext {
+  _SmoothPosition(this.owner, {required super.physics, required super.context, super.oldPosition, super.debugLabel});
+  final SmoothScroll owner;
+  Ticker? _ticker;
+  double _goal = 0;
+  Duration _last = Duration.zero;
+  bool _gliding = false;
+
+  @override
+  void pointerScroll(double delta) {
+    if (delta == 0) return;
+    if (owner.ctrlZooms && HardwareKeyboard.instance.isControlPressed) return;
+    if (!hasContentDimensions) return;
+    SmoothScroll._wheel();
+    // Turning the other way starts from where it is now.
+    if (!_gliding || (delta > 0) != (_goal > pixels)) _goal = pixels;
+    _goal = (_goal + delta * owner.speed).clamp(minScrollExtent, maxScrollExtent);
+    if ((_goal - pixels).abs() < 0.5) return;
+    _ticker ??= context.vsync.createTicker(_tick);
+    if (!_ticker!.isActive) {
+      _last = Duration.zero;
+      _gliding = true;
+      _ticker!.start();
+    }
+  }
+
+  void _tick(Duration now) {
+    // Something else took over (a drag, the scrollbar, a jump).
+    if (!_gliding || activity is! IdleScrollActivity || !hasContentDimensions) return _stop();
+    final dt = _last == Duration.zero ? 16.0 : (now - _last).inMicroseconds / 1000.0;
+    _last = now;
+    final goal = _snap(_goal.clamp(minScrollExtent, maxScrollExtent));
+    final left = goal - pixels;
+    if (left.abs() < 0.75) {
+      jumpTo(goal);
+      return _stop();
+    }
+    // Eases toward the goal: about 90% of the way in 150 ms.
+    final f = 1 - math.exp(-dt.clamp(1, 50) / 65);
+    SmoothScroll._wheel();
+    var next = _snap(pixels + left * f);
+    if (next == pixels) next = _snap(pixels + left.sign / _dpr);
+    jumpTo(next);
+  }
+
+  double get _dpr => WidgetsBinding.instance.platformDispatcher.views.first.devicePixelRatio;
+  double _snap(double v) => (v * _dpr).roundToDouble() / _dpr;
+
+  void _stop() {
+    _gliding = false;
+    _ticker?.stop();
+  }
+
+  @override
+  void dispose() {
+    _ticker?.dispose();
+    super.dispose();
+  }
+}
+
+/// Gives a scrollable its own [SmoothScroll] (kept across rebuilds).
+class Smooth extends StatefulWidget {
+  const Smooth({super.key, required this.builder, this.speed = 2.2});
+  final Widget Function(ScrollController controller) builder;
+  final double speed;
+  @override
+  State<Smooth> createState() => _SmoothState();
+}
+
+class _SmoothState extends State<Smooth> {
+  late final SmoothScroll c = SmoothScroll(speed: widget.speed);
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(c);
+}
+
+
+/// Shiori's logo: a light bookmark on a crimson square (the same as the app
+/// icon). Fixed colours, so it stays Shiori's whatever the accent colour.
+class ShioriLogo extends StatelessWidget {
+  const ShioriLogo({super.key, this.size = 40});
+  final double size;
+  @override
+  Widget build(BuildContext context) => SizedBox(width: size, height: size, child: CustomPaint(painter: _LogoPainter()));
+}
+
+class _LogoPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size sz) {
+    final s = sz.width / 1024;
+    final r = RRect.fromRectAndRadius(Offset.zero & sz, Radius.circular(230 * s));
+    canvas.drawRRect(
+      r,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFFF5C61), Color(0xFFDB1A3D), Color(0xFF8C0833)],
+          stops: [0, 0.55, 1],
+        ).createShader(Offset.zero & sz),
+    );
+    const w = 430.0, h = 600.0, notch = 150.0, rad = 46.0;
+    final x = (1024 - w) / 2, y = (1024 - h) / 2 - 10;
+    final path = Path()
+      ..moveTo((x + rad) * s, y * s)
+      ..lineTo((x + w - rad) * s, y * s)
+      ..arcToPoint(Offset((x + w) * s, (y + rad) * s), radius: Radius.circular(rad * s))
+      ..lineTo((x + w) * s, (y + h) * s)
+      ..lineTo((x + w / 2) * s, (y + h - notch) * s)
+      ..lineTo(x * s, (y + h) * s)
+      ..lineTo(x * s, (y + rad) * s)
+      ..arcToPoint(Offset((x + rad) * s, y * s), radius: Radius.circular(rad * s))
+      ..close();
+    canvas.drawPath(path.shift(Offset(0, 14 * s)), Paint()..color = const Color(0x40000000));
+    canvas.drawPath(path, Paint()..color = const Color(0xFFFFF5F0));
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// One line of a [showQuickMenu]: null for a divider.
+class QuickItem<T> {
+  const QuickItem(this.value, this.label, {this.icon, this.enabled = true});
+  final T value;
+  final String label;
+  final IconData? icon;
+  final bool enabled;
+}
+
+/// A right-click menu that opens instantly (no animation), with short rows
+/// and icons. Esc or a click outside closes it; arrows and Enter work too.
+Future<T?> showQuickMenu<T>(BuildContext context, Offset at, List<QuickItem<T>?> items) {
+  return showGeneralDialog<T>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'menu',
+    barrierColor: Colors.transparent,
+    transitionDuration: Duration.zero,
+    pageBuilder: (c, _, _) => _QuickMenu<T>(at: at, items: items),
+  );
+}
+
+class _QuickMenu<T> extends StatefulWidget {
+  const _QuickMenu({required this.at, required this.items});
+  final Offset at;
+  final List<QuickItem<T>?> items;
+  @override
+  State<_QuickMenu<T>> createState() => _QuickMenuState<T>();
+}
+
+class _QuickMenuState<T> extends State<_QuickMenu<T>> {
+  int hi = -1;
+  final focus = FocusNode();
+
+  @override
+  void dispose() {
+    focus.dispose();
+    super.dispose();
+  }
+
+  List<int> get _choosable => [
+        for (final (i, it) in widget.items.indexed)
+          if (it != null && it.enabled) i,
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    const rowH = 30.0;
+    final h = widget.items.fold<double>(8, (a, it) => a + (it == null ? 9 : rowH));
+    final screen = MediaQuery.of(context).size;
+    const w = 240.0;
+    final left = math.min(widget.at.dx, screen.width - w - 6).clamp(6.0, screen.width);
+    final top = (widget.at.dy + h > screen.height - 6 ? widget.at.dy - h : widget.at.dy).clamp(6.0, screen.height);
+    return Focus(
+      focusNode: focus,
+      autofocus: true,
+      onKeyEvent: (_, e) {
+        if (e is! KeyDownEvent) return KeyEventResult.ignored;
+        final ch = _choosable;
+        if (ch.isEmpty) return KeyEventResult.ignored;
+        if (e.logicalKey == LogicalKeyboardKey.arrowDown) {
+          setState(() => hi = ch[(ch.indexOf(hi) + 1) % ch.length]);
+        } else if (e.logicalKey == LogicalKeyboardKey.arrowUp) {
+          final k = ch.indexOf(hi);
+          setState(() => hi = ch[(k <= 0 ? ch.length : k) - 1]);
+        } else if ((e.logicalKey == LogicalKeyboardKey.enter || e.logicalKey == LogicalKeyboardKey.numpadEnter) && hi >= 0) {
+          Navigator.pop(context, widget.items[hi]!.value);
+        } else {
+          return KeyEventResult.ignored;
+        }
+        return KeyEventResult.handled;
+      },
+      child: Stack(children: [
+        Positioned(
+          left: left,
+          top: top,
+          width: w,
+          child: Material(
+            color: tk.raised,
+            elevation: 10,
+            shadowColor: Colors.black,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(lk.rControl + 2), side: BorderSide(color: tk.line)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                for (final (i, it) in widget.items.indexed)
+                  if (it == null)
+                    Container(height: 1, margin: const EdgeInsets.symmetric(vertical: 4), color: tk.line)
+                  else
+                    MouseRegion(
+                      cursor: it.enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+                      onEnter: (_) => setState(() => hi = it.enabled ? i : -1),
+                      onExit: (_) => setState(() => hi = -1),
+                      child: GestureDetector(
+                        onTap: it.enabled ? () => Navigator.pop(context, it.value) : null,
+                        child: Container(
+                          height: rowH,
+                          margin: const EdgeInsets.symmetric(horizontal: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          decoration: BoxDecoration(
+                            color: hi == i ? tk.raised2 : null,
+                            borderRadius: BorderRadius.circular(lk.rControl),
+                          ),
+                          child: Row(children: [
+                            SizedBox(
+                              width: 24,
+                              child: it.icon == null ? null : Icon(it.icon, size: 16, color: it.enabled ? tk.sec : tk.faint),
+                            ),
+                            Expanded(
+                              child: Text(it.label,
+                                  style: ts(c: it.enabled ? tk.text : tk.faint), overflow: TextOverflow.ellipsis),
+                            ),
+                          ]),
+                        ),
+                      ),
+                    ),
+              ]),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
 }

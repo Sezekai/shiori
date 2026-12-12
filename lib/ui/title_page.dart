@@ -44,7 +44,7 @@ class _TitlePageState extends State<TitlePage> {
   bool selectMode = false;
   int cursor = -1;
   final FocusNode _keys = FocusNode(debugLabel: 'title');
-  final ScrollController _scroll = ScrollController();
+  final ScrollController _scroll = SmoothScroll();
   double _rowExtent = 60;
   int _cols = 1;
 
@@ -84,7 +84,7 @@ class _TitlePageState extends State<TitlePage> {
                   onDrag: (dx) => Settings.I.setWidth('title.left', (leftW + dx).clamp(240, 720)),
                   onEnd: Settings.I.save,
                 ),
-                Expanded(child: isGroup ? _groupBody() : SingleChildScrollView(child: _history(current))),
+                Expanded(child: isGroup ? _groupBody() : Smooth(builder: (sc) => SingleChildScrollView(controller: sc, child: _history(current)))),
               ]),
             ),
           ]),
@@ -96,7 +96,7 @@ class _TitlePageState extends State<TitlePage> {
   /// Cover, read buttons, and all the details, in one scrolling column.
   Widget _left() {
     final cover = isGroup ? widget.entry.cover : current;
-    return ListView(children: [
+    return Smooth(builder: (sc) => ListView(controller: sc, children: [
       Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 300),
@@ -115,7 +115,7 @@ class _TitlePageState extends State<TitlePage> {
       const SizedBox(height: 10),
       if (isGroup) ...[_groupSummary(), const SizedBox(height: 10)],
       _details(current),
-    ]);
+    ]));
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
@@ -528,7 +528,6 @@ class _TitlePageState extends State<TitlePage> {
     final list = chapters;
     final thumb = (tile / 4).clamp(24.0, 90.0);
     final extent = max(lk.hRow + 8, thumb * 1.42 + 8);
-    final lead = (selectMode ? 30.0 : 0) + thumb + 10;
     _rowExtent = extent;
     _cols = 1;
     return Container(
@@ -537,9 +536,9 @@ class _TitlePageState extends State<TitlePage> {
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: SizedBox(
-          width: lead + 16 + _chCols.cols.fold<double>(0, (a, c) => a + _chCols.w(c)),
+          width: _chCols.total,
           child: Column(children: [
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: _chCols.header(leading: lead)),
+            _chCols.header(),
             Expanded(
               child: ListView.builder(
                 controller: _scroll,
@@ -552,42 +551,39 @@ class _TitlePageState extends State<TitlePage> {
                     builder: (h) => Listener(
                       onPointerDown: (ev) {
                         if (ev.buttons & kMiddleMouseButton != 0) _showChapter(t, i);
+                        if (ev.buttons & kSecondaryMouseButton != 0) _menu(t, ev.position);
                       },
                       child: GestureDetector(
                         onTap: () => _tapChapter(t, i),
-                        onSecondaryTapDown: (d) => _menu(t, d.globalPosition),
                         child: MouseRegion(
                           cursor: SystemMouseCursors.click,
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
                             decoration: BoxDecoration(
                               color: rowColor(i, hover: h, selected: isTicked || t.id == current.id, cursor: cursor == i),
-                              border: cursor == i ? Border(left: BorderSide(color: lk.acc, width: 3)) : null,
                             ),
+                            foregroundDecoration:
+                                cursor == i ? BoxDecoration(border: Border(left: BorderSide(color: lk.acc, width: 3))) : null,
                             child: Row(children: [
-                              if (selectMode)
-                                SizedBox(
-                                  width: 30,
-                                  child: Checkbox(
-                                      value: isTicked,
-                                      onChanged: (_) => setState(() {
-                                            isTicked ? ticked.remove(t.id) : ticked.add(t.id);
-                                            lastTick = i;
-                                          })),
-                                ),
-                              SizedBox(
-                                width: thumb + 10,
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: ClipRRect(
+                              _chCols.row([
+                                Row(children: [
+                                  if (selectMode)
+                                    SizedBox(
+                                      width: 28,
+                                      child: Checkbox(
+                                          value: isTicked,
+                                          onChanged: (_) => setState(() {
+                                                isTicked ? ticked.remove(t.id) : ticked.add(t.id);
+                                                lastTick = i;
+                                              })),
+                                    ),
+                                  Flexible(child: Text(_chLabel(t, i), style: ts(c: tk.sec, tab: true), overflow: TextOverflow.ellipsis)),
+                                ]),
+                                Row(children: [
+                                  ClipRRect(
                                     borderRadius: BorderRadius.circular(3),
                                     child: SizedBox(width: thumb, height: thumb * 1.42, child: CoverThumb(title: t)),
                                   ),
-                                ),
-                              ),
-                              _chCols.row([
-                                Text(_chLabel(t, i), style: ts(c: tk.sec, tab: true)),
-                                Row(children: [
+                                  const SizedBox(width: 10),
                                   Flexible(
                                     child: Text(t.displayTitle,
                                         style: ts(c: t.isRead ? tk.faint : tk.text, w: t.inProgress ? FontWeight.w600 : null),
@@ -601,7 +597,7 @@ class _TitlePageState extends State<TitlePage> {
                                 Text('${t.pages}', style: ts(c: tk.sec, tab: true)),
                                 t.rating > 0 ? Stars(value: t.rating, size: 12) : const SizedBox(),
                                 Text(t.lastReadAt > 0 ? dateText(t.lastReadAt) : '', style: ts(c: tk.sec, tab: true)),
-                                Progress(value: t.progress, height: 4),
+                                SizedBox(width: double.infinity, child: Progress(value: t.progress, height: 4)),
                                 t.isRead ? Icon(Icons.check, size: 15, color: tk.ok) : const SizedBox(),
                               ]),
                             ]),
@@ -621,17 +617,12 @@ class _TitlePageState extends State<TitlePage> {
 
   void _menu(Title t, Offset at) async {
     final prev = Library.I.previousChapters(t);
-    final v = await showMenu<String>(
-      context: context,
-      position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx + 1, at.dy + 1),
-      items: [
-        PopupMenuItem(value: 'read', child: Text('Read', style: ts())),
-        PopupMenuItem(value: 'mark', child: Text(t.isRead ? 'Mark unread' : 'Mark read', style: ts())),
-        if (prev.isNotEmpty)
-          PopupMenuItem(value: 'prev', child: Text('Mark previous as read (${prev.length})', style: ts())),
-        PopupMenuItem(value: 'fav', child: Text(t.favourite ? 'Not a favourite' : 'Favourite', style: ts())),
-      ],
-    );
+    final v = await showQuickMenu<String>(context, at, [
+      const QuickItem('read', 'Read', icon: Icons.menu_book_outlined),
+      QuickItem('mark', t.isRead ? 'Mark unread' : 'Mark read', icon: t.isRead ? Icons.remove_done : Icons.done_all),
+      if (prev.isNotEmpty) QuickItem('prev', 'Mark previous as read (${prev.length})', icon: Icons.playlist_add_check),
+      QuickItem('fav', t.favourite ? 'Not a favourite' : 'Favourite', icon: t.favourite ? Icons.heart_broken_outlined : Icons.favorite_border),
+    ]);
     switch (v) {
       case 'read':
         _read(t);

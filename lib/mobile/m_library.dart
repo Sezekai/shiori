@@ -156,6 +156,8 @@ class _MLibraryScreenState extends State<MLibraryScreen> {
               ),
             )
           else ...[
+            const ShioriLogo(size: 28),
+            const SizedBox(width: 8),
             Text('Shiori', style: ts(size: 20, w: FontWeight.w800)),
             const SizedBox(width: 10),
             const ConnectionPill(),

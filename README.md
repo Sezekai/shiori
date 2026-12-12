@@ -88,6 +88,7 @@ Press **K** in the app for the full list.
 | Key | Does |
 | --- | --- |
 | K | Keyboard shortcuts |
+| Ctrl+W | Close Shiori |
 | /, Ctrl+F | Search |
 | F, F11 | Full screen |
 | H | Hide panels |

@@ -47,7 +47,7 @@ class _AppearancePageState extends State<AppearancePage> {
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               SizedBox(width: 292, child: _themes()),
               const SizedBox(width: 8),
-              Expanded(child: ListView(children: [_preview(), _sizes(), _background(), _accent(), _font(), _shape()])),
+              Expanded(child: Smooth(builder: (sc) => ListView(controller: sc, children: [_preview(), _sizes(), _background(), _accent(), _font(), _shape()]))),
             ]),
           ),
         ]),
@@ -113,10 +113,10 @@ class _AppearancePageState extends State<AppearancePage> {
         Text('Themes', style: ts(w: FontWeight.w700)),
         const SizedBox(height: 8),
         Expanded(
-          child: ListView(children: [
+          child: Smooth(builder: (sc) => ListView(controller: sc, children: [
             card('Default', null, builtIn: true),
             for (final t in l.saved) card(t['name'] as String? ?? 'Theme', t),
-          ]),
+          ])),
         ),
         const SizedBox(height: 8),
         Wrap(spacing: 6, runSpacing: 6, children: [

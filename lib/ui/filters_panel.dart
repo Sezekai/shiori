@@ -65,7 +65,7 @@ class _FiltersPanelState extends State<FiltersPanel> {
                 ]),
                 const SizedBox(height: 10),
                 Expanded(
-                  child: ListView(children: [
+                  child: Smooth(builder: (sc) => ListView(controller: sc, children: [
                     Wrap(spacing: 6, runSpacing: 6, children: [
                       _tri('Read', 'Unread', f.read, (v) => f.read = v),
                       _tri('In progress', 'Not started or finished', f.inProgress, (v) => f.inProgress = v),
@@ -143,7 +143,7 @@ class _FiltersPanelState extends State<FiltersPanel> {
                         ),
                       if (artists.length > 80) Text('${artists.length - 80} more; type to find them', style: ts(c: tk.faint, size: 12)),
                     ]),
-                  ]),
+                  ])),
                 ),
                 Row(children: [
                   Btn.ghost('Clear all', onTap: () => _set(() {

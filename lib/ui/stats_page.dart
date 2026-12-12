@@ -155,7 +155,7 @@ class _StatsPageState extends State<StatsPage> {
         ),
         const SizedBox(height: 10),
         Expanded(
-          child: ListView(children: [
+          child: Smooth(builder: (sc) => ListView(controller: sc, children: [
             Wrap(spacing: 10, runSpacing: 10, children: [
               tile('Completed', '${completedIds.length}', 'different titles finished'),
               tile('Total reads', '${comps.length}', 'including re-reads'),
@@ -202,7 +202,7 @@ class _StatsPageState extends State<StatsPage> {
                     if (bestArtists.isEmpty) Text('Rate a few more titles to see this.', style: ts(c: tk.faint)),
                   ])),
             ]),
-          ]),
+          ])),
         ),
       ]),
     );

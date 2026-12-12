@@ -200,6 +200,11 @@ class _ShellState extends State<Shell> {
       Nav.I.toggleFullScreen();
       return KeyEventResult.handled;
     }
+    // Ctrl+W closes Shiori, on any screen.
+    if (ctrl && k == LogicalKeyboardKey.keyW) {
+      windowManager.close();
+      return KeyEventResult.handled;
+    }
     if (ctrl && k == LogicalKeyboardKey.keyF) {
       Nav.I.go(PageId.library);
       Nav.I.searchFocus.requestFocus();
@@ -502,12 +507,7 @@ class Rail extends StatelessWidget {
       color: tk.rail,
       child: Column(children: [
         const SizedBox(height: 8),
-        Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(gradient: lk.grad, borderRadius: BorderRadius.circular(lk.rPanel)),
-          child: Icon(Icons.bookmark_outline, size: 20, color: lk.onAcc),
-        ),
+        const ShioriLogo(size: 40),
         const SizedBox(height: 10),
         item(Icons.auto_stories_outlined, 'Comics', lib && nav.section == Section.comics,
             () => nav.go(PageId.library, Section.comics)),
@@ -657,7 +657,7 @@ class LogDrawer extends StatelessWidget {
               final lines = AppLog.I.lines;
               return Container(
                 color: tk.field,
-                child: ListView.builder(
+                child: Smooth(builder: (sc) => ListView.builder(controller: sc, 
                   reverse: true,
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                   itemCount: lines.length,
@@ -669,7 +669,7 @@ class LogDrawer extends StatelessWidget {
                             size: 11.5,
                             c: l.contains('ERROR') ? tk.danger : l.contains('WARN') ? tk.warn : tk.sec));
                   },
-                ),
+                )),
               );
             },
           ),
@@ -684,6 +684,7 @@ class LogDrawer extends StatelessWidget {
 const keyGroups = <(String, List<(String, String)>)>[
   ('Anywhere', [
     ('K', 'Keyboard shortcuts'),
+    ('Ctrl+W', 'Close Shiori'),
     ('/', 'Search the library'),
     ('Ctrl+F', 'Search the library'),
     ('F, F11', 'Full screen'),
@@ -776,7 +777,7 @@ class KeysPopup extends StatelessWidget {
                     ]),
                     const SizedBox(height: 14),
                     Flexible(
-                      child: SingleChildScrollView(
+                      child: Smooth(builder: (sc) => SingleChildScrollView(controller: sc, 
                         child: Wrap(
                           spacing: 20,
                           runSpacing: 12,
@@ -812,7 +813,7 @@ class KeysPopup extends StatelessWidget {
                               ),
                           ],
                         ),
-                      ),
+                      )),
                     ),
                   ]),
                 ),

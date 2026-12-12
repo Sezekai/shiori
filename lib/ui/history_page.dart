@@ -136,10 +136,10 @@ class _HistoryPageState extends State<HistoryPage> {
                             child: ListenableBuilder(
                               listenable: Settings.I,
                               builder: (_, _) => SizedBox(
-                                width: 16 + 54 + 90 + _cols.cols.fold<double>(0, (a, c) => a + _cols.w(c)),
+                                width: _cols.total + 90,
                                 child: Column(
                                   children: [
-                                    Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: _cols.header(leading: 54)),
+                                    _cols.header(),
                                     Expanded(
                                       child: ListView.builder(
                                         controller: _scroll,
@@ -187,7 +187,7 @@ class _HistoryPageState extends State<HistoryPage> {
     Col('device', 'Device', 60),
   ]);
   final FocusNode _keys = FocusNode(debugLabel: 'history');
-  final ScrollController _scroll = ScrollController();
+  final ScrollController _scroll = SmoothScroll();
   List<Object> _rows = [];
   List<_Item> _items = [];
   int cursor = -1;
@@ -263,29 +263,19 @@ class _HistoryPageState extends State<HistoryPage> {
         },
         onDoubleTap: () => openReader(context, t),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          decoration: BoxDecoration(
-            color: rowColor(i, hover: h, cursor: cursor == i),
-            border: cursor == i ? Border(left: BorderSide(color: lk.acc, width: 3)) : null,
-          ),
+          decoration: BoxDecoration(color: rowColor(i, hover: h, cursor: cursor == i)),
+          foregroundDecoration: cursor == i ? BoxDecoration(border: Border(left: BorderSide(color: lk.acc, width: 3))) : null,
           child: Row(
             children: [
-              SizedBox(
-                width: 54,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: SizedBox(
+              _cols.row([
+                Row(children: [
+                  SizedBox(
                     width: 36,
                     height: 50,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: CoverThumb(title: t),
-                    ),
+                    child: ClipRRect(borderRadius: BorderRadius.circular(4), child: CoverThumb(title: t)),
                   ),
-                ),
-              ),
-              _cols.row([
-                Column(
+                  const SizedBox(width: 10),
+                  Expanded(child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -300,7 +290,8 @@ class _HistoryPageState extends State<HistoryPage> {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],
-                ),
+                )),
+                ]),
                 Text(
                   s == null ? (it.note ?? '') : '${timeText(s.startedAt)} → ${timeText(s.endedAt)}',
                   style: ts(c: tk.sec, tab: true),

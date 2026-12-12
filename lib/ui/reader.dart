@@ -18,6 +18,7 @@ import '../core/log.dart';
 import '../core/paths.dart';
 import '../core/savepage.dart';
 import '../core/settings.dart';
+import 'app.dart' show WindowButtons;
 import 'covers.dart';
 import 'library_page.dart';
 import 'info_panel.dart';
@@ -49,6 +50,9 @@ abstract class ReaderControl {
   Future<void> saveCurrent({bool both = true});
   List<List<int>> get layout;
   int get position;
+
+  /// Records the open reading session (the app is closing).
+  void endSession();
 }
 
 class ReaderPage extends StatefulWidget {
@@ -68,6 +72,11 @@ class _ReaderPageState extends State<ReaderPage> implements ReaderControl {
 
   // Page data
   final Map<int, Uint8List> bytes = {};
+
+  /// Pages read at least once (their size and shape are known). Pages far
+  /// from where you are may be let go from memory to save it, and are read
+  /// again when you get near; they still count as loaded.
+  final Set<int> readOnce = {};
   final Map<int, (int, int)> dims = {};
   final Map<int, ui.Image> images = {};
   final Map<int, Rect> crops = {};
@@ -130,8 +139,8 @@ class _ReaderPageState extends State<ReaderPage> implements ReaderControl {
   double zoom = 1;
   Offset pan = Offset.zero;
   Size viewport = Size.zero;
-  final ScrollController stripScroll = ScrollController();
-  final ScrollController vScroll = ScrollController();
+  final ScrollController stripScroll = SmoothScroll();
+  final ScrollController vScroll = SmoothScroll();
   final FocusNode focus = FocusNode(debugLabel: 'reader');
 
   SectionSettings get ss => Settings.I.of(t.section);
@@ -218,6 +227,7 @@ class _ReaderPageState extends State<ReaderPage> implements ReaderControl {
       im.dispose();
     }
     bytes.clear();
+    readOnce.clear();
     dims.clear();
     images.clear();
     crops.clear();
@@ -272,7 +282,7 @@ class _ReaderPageState extends State<ReaderPage> implements ReaderControl {
       int? next;
       for (var d = 0; d < n; d++) {
         for (final i in [cur + d, cur - d]) {
-          if (i >= 0 && i < n && !bytes.containsKey(i) && !failed.contains(i)) {
+          if (i >= 0 && i < n && !readOnce.contains(i) && !failed.contains(i)) {
             next = i;
             break;
           }
@@ -284,6 +294,7 @@ class _ReaderPageState extends State<ReaderPage> implements ReaderControl {
         final data = await b.page(next);
         if (gen != _loaderGen || !mounted) return;
         bytes[next] = data;
+        readOnce.add(next);
         _bytesTotal += data.length;
         hashes[next] = hashBytes(data);
         final d = imageSize(data);
@@ -321,7 +332,9 @@ class _ReaderPageState extends State<ReaderPage> implements ReaderControl {
     try {
       final data = await book!.page(i);
       bytes[i] = data;
+      readOnce.add(i);
       _bytesTotal += data.length;
+      _evictBytes();
       return data;
     } catch (_) {
       return null;
@@ -539,8 +552,15 @@ class _ReaderPageState extends State<ReaderPage> implements ReaderControl {
     AppLog.I.info('Finished ${t.displayTitle} (read ${t.readCount} times)');
   }
 
+  bool _ended = false;
+  @override
+  void endSession() {
+    _endSession();
+    _ended = true;
+  }
+
   void _endSession() {
-    if (book == null) return;
+    if (book == null || _ended) return;
     final pagesSeen = seen.length;
     if (activeSeconds < 5 && pagesSeen < 2) return;
     final to = seen.isEmpty ? fromPage : seen.reduce(max);
@@ -728,12 +748,30 @@ class _ReaderPageState extends State<ReaderPage> implements ReaderControl {
 
   // ---------------- saving ----------------
 
-  Future<void> _savePage() async {
+  /// Right-click on the page: save it (or, with two pages showing, choose).
+  Future<void> _saveMenu(Offset at) async {
+    _input();
+    final view = stripMode ? View([Part(anchorPage)]) : (pos < views.length ? views[pos] : null);
+    if (view == null) return;
+    final two = view.parts.length > 1;
+    final v = await showQuickMenu<String>(context, at, [
+      if (!two) const QuickItem('one', 'Save page', icon: Icons.bookmark_add_outlined),
+      if (two) const QuickItem('left', 'Save the left page', icon: Icons.chrome_reader_mode_outlined),
+      if (two) const QuickItem('right', 'Save the right page', icon: Icons.chrome_reader_mode_outlined),
+      if (two) const QuickItem('both', 'Save both as one image', icon: Icons.auto_stories_outlined),
+    ]);
+    if (v != null) await _savePage(choice: v);
+  }
+
+  Future<void> _savePage({String? choice}) async {
     _input();
     final view = stripMode ? View([Part(anchorPage)]) : (pos < views.length ? views[pos] : null);
     if (view == null) return;
     List<Part> parts = view.parts;
-    if (parts.length > 1) {
+    if (parts.length > 1 && choice != null && choice != 'one') {
+      if (choice == 'left') parts = [parts.first];
+      if (choice == 'right') parts = [parts.last];
+    } else if (parts.length > 1) {
       final choice = await showDialog<String>(
         context: context,
         builder: (c) => AppDialog(
@@ -807,6 +845,10 @@ class _ReaderPageState extends State<ReaderPage> implements ReaderControl {
     final k = e.logicalKey;
     final rtl = direction == ReadDirection.rtl;
     _input();
+    if (k == LogicalKeyboardKey.keyW && HardwareKeyboard.instance.isControlPressed) {
+      windowManager.close();
+      return KeyEventResult.handled;
+    }
     if (k == LogicalKeyboardKey.escape) {
       if (detailsOpen) {
         setState(() => detailsOpen = false);
@@ -988,37 +1030,59 @@ class _ReaderPageState extends State<ReaderPage> implements ReaderControl {
       onKeyEvent: _onKey,
       child: Scaffold(
         backgroundColor: tk.stage,
-        body: LayoutBuilder(builder: (context, c) {
-          final newViewport = Size(c.maxWidth, c.maxHeight);
-          if (newViewport != viewport) {
-            final wasDouble = viewport == Size.zero ? null : doublePage;
-            viewport = newViewport;
-            if (wasDouble != null && wasDouble != doublePage) {
-              WidgetsBinding.instance.addPostFrameCallback((_) => _relayout());
-            }
-          }
-          // The controls have their own size setting (Look → Sizes), on top of the window's.
-          final controlsScale = Look.I.readerScale / Look.I.uiScale;
-          return Stack(children: [
-            Positioned.fill(child: _content()),
-            Positioned.fill(
-              child: UiScale(
-                scale: controlsScale,
-                child: Stack(children: [
-                  if (Settings.I.pageNumbers && n > 0 && !ui_) Positioned(right: 14, bottom: 10, child: _pageNumber()),
-                  if (ui_) ..._overlay(),
-                  if (showStrip) Positioned(left: 0, right: 0, bottom: ui_ ? 64 : 0, child: _hoverKeep(_pageStrip())),
-                  if (detailsOpen) Positioned(top: ui_ ? 46 : 0, right: 0, bottom: ui_ ? 64 : 0, child: _hoverKeep(_details())),
-                ]),
-              ),
-            ),
-            const ToastLayer(),
-          ]);
-        }),
+        body: Column(children: [
+          // The title bar stays (except in full screen): back, title, the
+          // reading options, and the window buttons.
+          if (!_fullScreen) _scaled(_topBar(), 52),
+          Expanded(
+            child: LayoutBuilder(builder: (context, c) {
+              final newViewport = Size(c.maxWidth, c.maxHeight);
+              if (newViewport != viewport) {
+                final wasDouble = viewport == Size.zero ? null : doublePage;
+                viewport = newViewport;
+                if (wasDouble != null && wasDouble != doublePage) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) => _relayout());
+                }
+              }
+              final controlsScale = Look.I.readerScale / Look.I.uiScale;
+              return Stack(children: [
+                Positioned.fill(
+                  child: Listener(
+                    // Right-click a page to save it.
+                    onPointerDown: (e) {
+                      if (e.buttons & kSecondaryMouseButton != 0) _saveMenu(e.position);
+                    },
+                    child: _content(),
+                  ),
+                ),
+                Positioned.fill(
+                  child: UiScale(
+                    scale: controlsScale,
+                    child: Stack(children: [
+                      if (Settings.I.pageNumbers && n > 0 && !ui_) Positioned(right: 14, bottom: 10, child: _pageNumber()),
+                      if (_fullScreen && ui_) Positioned(left: 0, right: 0, top: 0, child: _hoverKeep(SizedBox(height: 52, child: _topBar()))),
+                      if (ui_) ..._overlay(),
+                      if (showStrip) Positioned(left: 0, right: 0, bottom: ui_ ? 64 : 0, child: _hoverKeep(_pageStrip())),
+                      if (detailsOpen)
+                        Positioned(top: _fullScreen && ui_ ? 52 : 0, right: 0, bottom: ui_ ? 64 : 0, child: _hoverKeep(_details())),
+                    ]),
+                  ),
+                ),
+                const ToastLayer(),
+              ]);
+            }),
+          ),
+        ]),
       ),
       ),
       ),
     );
+  }
+
+  /// A bar at the reader-controls size (Look → Sizes).
+  Widget _scaled(Widget child, double height) {
+    final sc = Look.I.readerScale / Look.I.uiScale;
+    return SizedBox(height: height * sc, child: UiScale(scale: sc, child: child));
   }
 
   Widget _pageNumber() {
@@ -1260,27 +1324,39 @@ class _ReaderPageState extends State<ReaderPage> implements ReaderControl {
   List<Widget> _overlay() {
     final pagesNow = stripMode ? [anchorPage] : (pos < views.length ? views[pos].pages.toList() : [max(0, n - 1)]);
     final cur = pagesNow.isEmpty ? 0 : pagesNow.reduce(min);
-    final loaded = bytes.length + failed.length;
+    final loaded = readOnce.length + failed.length;
     return [
       for (final w in _overlayBars(cur, loaded))
         Positioned(left: w.left, right: w.right, top: w.top, bottom: w.bottom, child: _hoverKeep(w.child)),
     ];
   }
 
-  List<Positioned> _overlayBars(int cur, int loaded) {
-    return [
-      Positioned(
-        left: 0,
-        right: 0,
-        top: 0,
-        child: Container(
-          height: 46,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          color: tk.panel.withValues(alpha: 0.96),
-          child: Row(children: [
-            IconBtn(Icons.arrow_back, tooltip: 'Close the reader (Esc)', onTap: _close),
+  static const double _iconSize = 24;
+  static const double _iconBox = 42;
+
+  Widget _topBar() => Container(
+        height: 52,
+        padding: const EdgeInsets.only(left: 8),
+        decoration: BoxDecoration(color: tk.panel, border: Border(bottom: BorderSide(color: tk.line))),
+        child: Row(children: [
+            IconBtn(Icons.arrow_back, tooltip: 'Close the reader (Esc)', onTap: _close, size: _iconSize, box: _iconBox),
             const SizedBox(width: 8),
-            Expanded(child: Text(t.displayTitle, style: ts(w: FontWeight.w600), overflow: TextOverflow.ellipsis)),
+            // The title is where the window is dragged (double-click: maximise).
+            Expanded(
+              child: GestureDetector(
+                onDoubleTap: () async {
+                  if (_fullScreen) return;
+                  await windowManager.isMaximized() ? windowManager.unmaximize() : windowManager.maximize();
+                },
+                child: DragToMoveArea(
+                  child: Container(
+                    height: 52,
+                    alignment: Alignment.centerLeft,
+                    child: Text(t.displayTitle, style: ts(w: FontWeight.w600, size: lk.fontSize + 1), overflow: TextOverflow.ellipsis),
+                  ),
+                ),
+              ),
+            ),
             Drop<ReadDirection>(
               value: direction,
               items: const [
@@ -1345,21 +1421,25 @@ class _ReaderPageState extends State<ReaderPage> implements ReaderControl {
               },
             ),
             const SizedBox(width: 4),
-            IconBtn(Icons.looks_one_outlined, tooltip: 'Offset the cover (O)', active: coverOffset, onTap: _toggleCoverOffset),
-            IconBtn(Icons.crop, tooltip: 'Crop borders (C)', active: crop, onTap: _toggleCrop),
-            IconBtn(Icons.view_carousel_outlined, tooltip: 'Page strip (G)', active: showStrip, onTap: () => setState(() => showStrip = !showStrip)),
-            IconBtn(Icons.bookmark_add_outlined, tooltip: 'Save page (P)', onTap: _savePage),
-            IconBtn(t.favourite ? Icons.favorite : Icons.favorite_border, tooltip: 'Favourite (V)',
+            IconBtn(Icons.looks_one_outlined, size: _iconSize, box: _iconBox, tooltip: 'Offset the cover (O)', active: coverOffset, onTap: _toggleCoverOffset),
+            IconBtn(Icons.crop, size: _iconSize, box: _iconBox, tooltip: 'Crop borders (C)', active: crop, onTap: _toggleCrop),
+            IconBtn(Icons.view_carousel_outlined, size: _iconSize, box: _iconBox, tooltip: 'Page strip (G)', active: showStrip, onTap: () => setState(() => showStrip = !showStrip)),
+            IconBtn(Icons.bookmark_add_outlined, size: _iconSize, box: _iconBox, tooltip: 'Save page (P)', onTap: _savePage),
+            IconBtn(t.favourite ? Icons.favorite : Icons.favorite_border, size: _iconSize, box: _iconBox, tooltip: 'Favourite (V)',
                 color: t.favourite ? const Color(0xFFFF6FB1) : null, onTap: () {
               Library.I.toggleFavourite([t]);
               setState(() {});
             }),
-            IconBtn(Icons.info_outline, tooltip: 'Details (D)', active: detailsOpen,
+            IconBtn(Icons.info_outline, size: _iconSize, box: _iconBox, tooltip: 'Details (D)', active: detailsOpen,
                 onTap: () => setState(() => detailsOpen = !detailsOpen)),
-            IconBtn(_fullScreen ? Icons.fullscreen_exit : Icons.fullscreen, tooltip: 'Full screen (F)', onTap: _toggleFullScreen),
+            IconBtn(_fullScreen ? Icons.fullscreen_exit : Icons.fullscreen, size: _iconSize, box: _iconBox, tooltip: 'Full screen (F)', onTap: _toggleFullScreen),
+            const SizedBox(width: 8),
+            if (!_fullScreen) const WindowButtons(),
           ]),
-        ),
-      ),
+      );
+
+  List<Positioned> _overlayBars(int cur, int loaded) {
+    return [
       Positioned(
         left: 0,
         right: 0,

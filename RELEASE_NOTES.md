@@ -1,3 +1,39 @@
+# Shiori 1.4.0
+
+## Look
+- **New logo:** a light bookmark on crimson, so Shiori no longer looks like your other (green) apps. The window, taskbar, phone and sidebar all use it.
+- **Saved pages** is centred, with a bigger heading, space at the top and between the parts.
+- **Settings** is split into sections (Library sections, Reader, Library, Phone, Storage, Reset) listed on the left, centred, with space at the top.
+
+## Lists
+- Column headings and the rows under them line up exactly, everything is left-aligned, and a thin line separates the columns. The cover sits inside the first column, so there's no empty gap on the left.
+
+## Scrolling (from Sable)
+- Mouse-wheel scrolling glides like a web browser instead of jumping, and lands on whole screen pixels so covers don't shimmer.
+- Titles passing under a still pointer don't light up while you scroll.
+
+## Grid
+- Small covers sit closer together, and drop the artist line.
+- A row whose titles all fit on one line is shorter.
+
+## Library
+- Right-click menus open instantly, with no animation, shorter rows and icons.
+- Middle-clicking the title already showing in the details panel closes the panel.
+
+## Reader
+- The title bar stays at the top (except in full screen), with the window buttons. Drag it to move the window, double-click to maximise.
+- The icons at the top right are all the same, larger size.
+- "Loading pages" no longer bounces up and down on big books. Pages let go of to save memory stay counted, and aren't read over and over.
+- Right-click a page to save it. With two pages showing you choose: left, right, or both as one image.
+
+## Also from Sable
+- Closing is instant: the window goes straight away and everything is saved behind it. A page you were reading is recorded as you close.
+- **Ctrl+W** closes Shiori.
+
+PC: replace the `App` folder with the new one. Phone: install the new APK over the old one.
+
+---
+
 # Shiori 1.3.1
 
 The phone app is now signed with Shiori's own key, so every future version installs over the last one and keeps your downloads and settings. **Install this one rather than 1.3.0.** If you already installed 1.3.0, uninstall it first (once only); the library and covers come back on the next sync.

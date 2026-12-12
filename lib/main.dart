@@ -183,8 +183,24 @@ class _WindowKeeper with WindowListener {
   @override
   void onWindowUnmaximize() => _remember();
 
+  bool _closing = false;
+
   @override
   void onWindowClose() async {
+    // A close asked for twice is handled once.
+    if (_closing) return;
+    _closing = true;
+    // The window goes at once; saving happens behind it.
+    try {
+      await windowManager.hide();
+    } catch (_) {}
+    // A title open in the reader records its session now.
+    try {
+      ReaderControl.active?.endSession();
+    } catch (_) {}
+    try {
+      await ShioriServer.I.stop();
+    } catch (_) {}
     Jobs.I.stop();
     try {
       Db.I.close();
@@ -192,8 +208,11 @@ class _WindowKeeper with WindowListener {
     try {
       marker.deleteSync();
     } catch (_) {}
+    AppLog.I.info('Closed');
     await AppLog.I.flush();
-    await windowManager.destroy();
+    // Everything is saved: end straight away rather than waiting for
+    // background work to wind down one by one (what makes closing slow).
+    exit(0);
   }
 }
 
@@ -321,6 +340,14 @@ Future<void> _runSelftest() async {
     check(covers == 3, 'covers made ($covers of 3)');
     await Future<void>.delayed(const Duration(seconds: 1));
     await _screenshot('library');
+    final mss = Settings.I.of(Section.manga);
+    mss.listView = true;
+    Settings.I.save();
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    await _screenshot('library-list');
+    mss.listView = false;
+    Settings.I.save();
+    await Future<void>.delayed(const Duration(milliseconds: 400));
     // What crashed on Windows: accessibility switched on, layout changing fast.
     final sem = WidgetsBinding.instance.ensureSemantics();
     final ss = Settings.I.of(Section.manga);

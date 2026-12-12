@@ -125,7 +125,11 @@ class CoverCard extends StatelessWidget {
     this.onMenu,
     this.onMiddle,
     this.cursor = false,
+    this.lines = 2,
   });
+
+  /// Title lines the caption has room for (its row decides).
+  final int lines;
   final VoidCallback? onMiddle;
   final bool cursor;
   final Entry entry;
@@ -142,10 +146,17 @@ class CoverCard extends StatelessWidget {
 
   /// Text gets smaller as covers do.
   static double fontFor(double w) => (w / 180 * lk.fontSize).clamp(10.0, lk.fontSize);
-  static double textHeight(double w) {
+
+  /// Small covers leave out the artist line, so rows stay close together.
+  static bool showSub(double w) => w >= 120;
+
+  /// The caption under a cover: one or two title lines, then the artist.
+  static double textHeight(double w, {int lines = 2}) {
     final f = fontFor(w);
-    return 6 + f * 1.25 * 2 + (f - 1.5) * 1.25 + 4;
+    return 4 + f * 1.3 * lines + (showSub(w) ? (f - 1.5) * 1.3 : 0) + 3;
   }
+
+  static TextStyle titleStyle(double w) => ts(size: fontFor(w), w: FontWeight.w600);
 
   @override
   Widget build(BuildContext context) {
@@ -218,14 +229,14 @@ class CoverCard extends StatelessWidget {
     final highlight = ticked || selected;
     return Hoverable(
       builder: (h) => Listener(
-        onPointerDown: onMiddle == null
-            ? null
-            : (ev) {
-                if (ev.buttons & kMiddleMouseButton != 0) onMiddle!();
-              },
+        // Straight from the pointer, so the menu opens at once (a tap
+        // recogniser waits to see whether a scroll is starting).
+        onPointerDown: (ev) {
+          if (ev.buttons & kMiddleMouseButton != 0) onMiddle?.call();
+          if (ev.buttons & kSecondaryMouseButton != 0) onMenu?.call(ev.position);
+        },
         child: GestureDetector(
         onTap: onTap,
-        onSecondaryTapDown: onMenu == null ? null : (d) => onMenu!(d.globalPosition),
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           child: Container(
@@ -240,14 +251,15 @@ class CoverCard extends StatelessWidget {
               if (style == 'staggered') coverBox else Expanded(child: coverBox),
               if (style == 'comfortable')
                 SizedBox(
-                  height: textHeight(width),
+                  height: textHeight(width, lines: lines),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(3, 5, 3, 0),
+                    padding: const EdgeInsets.fromLTRB(3, 4, 3, 0),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(e.name,
-                          maxLines: 2,
+                          maxLines: lines,
                           overflow: TextOverflow.ellipsis,
                           style: ts(size: fs, w: FontWeight.w600, c: t.missing ? tk.faint : tk.text)),
+                      if (showSub(width))
                       Text(
                           folder
                               ? '${e.titles.length} files'
@@ -369,7 +381,7 @@ Future<void> chooseCoverPage(BuildContext context, Title t) async {
       body: SizedBox(
         width: 820,
         height: 520,
-        child: GridView.builder(
+        child: Smooth(builder: (sc) => GridView.builder(controller: sc, 
           gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 130, mainAxisSpacing: 8, crossAxisSpacing: 8, childAspectRatio: 130 / 205),
           itemCount: book.length,
@@ -402,7 +414,7 @@ Future<void> chooseCoverPage(BuildContext context, Title t) async {
               ),
             ),
           ),
-        ),
+        )),
       ),
       actions: [Btn('Cancel', onTap: () => Navigator.pop(c))],
     ),
@@ -414,4 +426,30 @@ Future<void> chooseCoverPage(BuildContext context, Title t) async {
     await Thumbs.I.get(t);
     Library.I.changed();
   }
+}
+
+
+/// Whether text fits on one line at this width, worked out from each
+/// character's width (measured once and kept) without laying the text out:
+/// this runs for every title as the grid is built. (From Sable.)
+final Map<String, double> _charW = {};
+String _charStyle = '';
+bool fitsOneLine(String text, TextStyle style, double width) {
+  final key = '${style.fontFamily}|${style.fontSize}|${style.fontWeight}';
+  if (key != _charStyle) {
+    _charW.clear();
+    _charStyle = key;
+  }
+  var total = 0.0;
+  for (final r in text.runes) {
+    final ch = String.fromCharCode(r);
+    total += _charW[ch] ??= () {
+      final tp = TextPainter(text: TextSpan(text: ch, style: style), textDirection: TextDirection.ltr)..layout();
+      final cw = tp.width;
+      tp.dispose();
+      return cw;
+    }();
+    if (total > width) return false;
+  }
+  return true;
 }

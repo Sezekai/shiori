@@ -26,7 +26,7 @@ class _SavedPagesPageState extends State<SavedPagesPage> {
   int cursor = -1;
   int _cols = 1;
   double _rowExtent = 40;
-  final ScrollController _scroll = ScrollController();
+  final ScrollController _scroll = SmoothScroll();
   final FocusNode _keys = FocusNode(debugLabel: 'saved');
   List<SavedPage> list = [];
 
@@ -58,37 +58,35 @@ class _SavedPagesPageState extends State<SavedPagesPage> {
       child: ListenableBuilder(
         listenable: Settings.I,
         builder: (context, _) => Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Text('Saved pages', style: ts(size: 15, w: FontWeight.w700)),
-              const SizedBox(width: 10),
-              Expanded(
-                  child: Text(
-                      'Pages you saved. Shiori remembers them even after you move the files, and asks before saving the same page from the same chapter again.',
-                      style: ts(c: tk.sec),
-                      overflow: TextOverflow.ellipsis)),
-            ]),
-            const SizedBox(height: 8),
-            PanelBox(
-              child: Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                Seg<Section>(
-                  value: section,
-                  items: [for (final s in Section.values) (s, s.label)],
-                  onChanged: (v) => setState(() {
-                    section = v;
-                    cursor = -1;
-                  }),
-                ),
-                Seg<bool>(
-                  value: grid,
-                  items: const [(true, 'Grid'), (false, 'List')],
-                  onChanged: (v) {
-                    Settings.I.setWidth('saved.grid', v ? 1 : 0);
-                    Settings.I.save();
-                  },
-                ),
-                if (grid)
+          padding: const EdgeInsets.fromLTRB(24, 28, 24, 12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.center, children: [
+            Text('Saved pages', style: ts(size: 24, w: FontWeight.w800)),
+            const SizedBox(height: 6),
+            Text(
+                'Pages you saved. Shiori remembers them even after you move the files, and asks before saving the same page from the same chapter again.',
+                textAlign: TextAlign.center,
+                style: ts(c: tk.sec)),
+            const SizedBox(height: 20),
+            Wrap(spacing: 12, runSpacing: 10, alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Seg<Section>(
+                value: section,
+                items: [for (final s in Section.values) (s, s.label)],
+                onChanged: (v) => setState(() {
+                  section = v;
+                  cursor = -1;
+                }),
+              ),
+              Seg<bool>(
+                value: grid,
+                items: const [(true, 'Grid'), (false, 'List')],
+                onChanged: (v) {
+                  Settings.I.setWidth('saved.grid', v ? 1 : 0);
+                  Settings.I.save();
+                },
+              ),
+              if (grid)
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.photo_size_select_large, size: 16, color: tk.faint),
                   SizedBox(
                     width: 160,
                     child: Slider(
@@ -99,18 +97,21 @@ class _SavedPagesPageState extends State<SavedPagesPage> {
                       onChangeEnd: (_) => Settings.I.save(),
                     ),
                   ),
-                Text('${list.length} saved · saves to', style: ts(c: tk.sec)),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: Text(folder, style: ts(mono: true, size: 12), overflow: TextOverflow.ellipsis),
-                ),
-                Btn('Open folder', icon: Icons.folder_open_outlined, dense: true, onTap: () {
-                  if (Platform.isWindows && Directory(folder).existsSync()) Process.run('explorer.exe', [folder]);
-                }),
-                Btn.ghost('Change in Settings', dense: true, onTap: () => Nav.I.go(PageId.settings)),
-              ]),
-            ),
-            const SizedBox(height: 8),
+                ]),
+            ]),
+            const SizedBox(height: 12),
+            Wrap(spacing: 10, runSpacing: 8, alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Text('${list.length} saved · saves to', style: ts(c: tk.sec)),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: Text(folder, style: ts(mono: true, size: 12), overflow: TextOverflow.ellipsis),
+              ),
+              Btn('Open folder', icon: Icons.folder_open_outlined, dense: true, onTap: () {
+                if (Platform.isWindows && Directory(folder).existsSync()) Process.run('explorer.exe', [folder]);
+              }),
+              Btn.ghost('Change in Settings', icon: Icons.settings_outlined, dense: true, onTap: () => Nav.I.go(PageId.settings)),
+            ]),
+            const SizedBox(height: 22),
             Expanded(
               child: list.isEmpty
                   ? const EmptyState(icon: Icons.bookmark_border, text: 'No saved pages yet. Press P in the reader to save a page.')
@@ -235,17 +236,13 @@ class _SavedPagesPageState extends State<SavedPagesPage> {
 
   Future<void> _menu(SavedPage sp, Offset at) async {
     final exists = File(sp.path).existsSync();
-    final v = await showMenu<String>(
-      context: context,
-      position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx + 1, at.dy + 1),
-      items: [
-        if (exists) PopupMenuItem(value: 'view', child: Text('View', style: ts())),
-        PopupMenuItem(value: 'open', child: Text('Open the chapter at this page', style: ts())),
-        if (exists) PopupMenuItem(value: 'folder', child: Text('Show in folder', style: ts())),
-        const PopupMenuDivider(),
-        PopupMenuItem(value: 'forget', child: Text('Forget this save', style: ts())),
-      ],
-    );
+    final v = await showQuickMenu<String>(context, at, [
+      if (exists) const QuickItem('view', 'View', icon: Icons.visibility_outlined),
+      const QuickItem('open', 'Open the chapter at this page', icon: Icons.menu_book_outlined),
+      if (exists) const QuickItem('folder', 'Show in folder', icon: Icons.folder_open_outlined),
+      null,
+      const QuickItem('forget', 'Forget this save', icon: Icons.delete_outline),
+    ]);
     switch (v) {
       case 'view':
         _preview(sp);
@@ -333,15 +330,19 @@ class _SavedPagesPageState extends State<SavedPagesPage> {
     final extent = lk.hRow + 8;
     _rowExtent = extent;
     _cols = 1;
-    return Container(
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: _cols_.total + 112),
+      child: Container(
       decoration: BoxDecoration(color: tk.field, borderRadius: BorderRadius.circular(lk.rPanel), border: Border.all(color: tk.line)),
       clipBehavior: Clip.antiAlias,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: SizedBox(
-          width: 16 + 140 + _cols_.cols.fold<double>(0, (a, c) => a + _cols_.w(c)),
+          width: _cols_.total + 110,
           child: Column(children: [
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: _cols_.header()),
+            _cols_.header(),
             Expanded(
               child: ListView.builder(
                 controller: _scroll,
@@ -356,11 +357,9 @@ class _SavedPagesPageState extends State<SavedPagesPage> {
                       onTap: () => _tap(i),
                       onSecondaryTapDown: (d) => _menu(sp, d.globalPosition),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        decoration: BoxDecoration(
-                          color: rowColor(i, hover: h, cursor: cursor == i),
-                          border: cursor == i ? Border(left: BorderSide(color: lk.acc, width: 3)) : null,
-                        ),
+                        decoration: BoxDecoration(color: rowColor(i, hover: h, cursor: cursor == i)),
+                        foregroundDecoration:
+                            cursor == i ? BoxDecoration(border: Border(left: BorderSide(color: lk.acc, width: 3))) : null,
                         child: Row(children: [
                           _cols_.row([
                             Text(dateText(sp.at), style: ts(c: tk.sec, tab: true)),
@@ -380,6 +379,6 @@ class _SavedPagesPageState extends State<SavedPagesPage> {
           ]),
         ),
       ),
-    );
+    )));
   }
 }

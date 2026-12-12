@@ -47,7 +47,7 @@ class LibraryPageState extends State<LibraryPage> {
   final Set<int> ticked = {};
   int? lastTickIndex;
   late final TextEditingController search = TextEditingController(text: f.search);
-  final ScrollController scroll = ScrollController();
+  final ScrollController scroll = SmoothScroll();
   final FocusNode _keys = FocusNode(debugLabel: 'library');
   List<Entry> _entries = [];
   String _entriesKey = '';
@@ -267,8 +267,9 @@ class LibraryPageState extends State<LibraryPage> {
     });
     if (!scroll.hasClients) return;
     final row = ss.listView ? i : i ~/ max(1, _cols);
-    final top = row * _rowExtent;
-    final bottom = top + _rowExtent;
+    final tops = ss.listView ? null : _rowTops;
+    final top = tops != null && row < tops.length ? tops[row] : row * _rowExtent;
+    final bottom = tops != null && row + 1 < tops.length ? tops[row + 1] : top + _rowExtent;
     final pos = scroll.position;
     if (top < pos.pixels) {
       scroll.jumpTo(top.clamp(0, pos.maxScrollExtent));
@@ -293,11 +294,16 @@ class LibraryPageState extends State<LibraryPage> {
   }
 
   /// Middle click: show this one's details.
+  /// Middle-click: show this title's details; the same title again closes the panel.
   void _details(Entry e, int i) {
     setState(() {
       cursor = i;
-      selected = e;
-      panelOpen = true;
+      if (panelOpen && selected?.id == e.id) {
+        panelOpen = false;
+      } else {
+        selected = e;
+        panelOpen = true;
+      }
     });
   }
 
@@ -802,11 +808,13 @@ class LibraryPageState extends State<LibraryPage> {
     }
 
     return LayoutBuilder(builder: (context, c) {
-      const gap = 10.0;
+      // Smaller covers sit closer together.
+      final gap = (ss.tileSize * 0.06).clamp(5.0, 10.0);
       final cols = max(1, ((c.maxWidth + gap) / (ss.tileSize + gap)).ceil());
       final cw = (c.maxWidth - gap * (cols - 1)) / cols;
       _cols = cols;
       if (style == 'staggered') {
+        _rowTops = null;
         _rowExtent = cw * 1.42 + gap;
         return MasonryGridView.count(
           controller: scroll,
@@ -817,46 +825,117 @@ class LibraryPageState extends State<LibraryPage> {
           itemBuilder: (_, i) => card(i, cw),
         );
       }
-      final text = style == 'comfortable' ? CoverCard.textHeight(cw) : 0.0;
-      final extent = (cw - 2) * 1.42 + 2 + text;
-      _rowExtent = extent + gap;
-      return GridView.builder(
+      // Rows, each as tall as it needs: a row whose titles all fit on one
+      // line gets a one-line caption.
+      final heights = _rowHeights(cols, cw, gap, style);
+      final rows = heights.length;
+      return ListView.builder(
         controller: scroll,
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: cols,
-          mainAxisSpacing: gap,
-          crossAxisSpacing: gap,
-          mainAxisExtent: extent,
-        ),
-        itemCount: _entries.length,
-        itemBuilder: (_, i) => card(i, cw),
+        itemCount: rows,
+        itemExtentBuilder: (r, _) => r < heights.length ? heights[r] : null,
+        itemBuilder: (_, r) {
+          final lines = _rowLines![r];
+          return Padding(
+            padding: EdgeInsets.only(bottom: gap),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              for (var k = 0; k < cols; k++) ...[
+                if (k > 0) SizedBox(width: gap),
+                SizedBox(
+                  width: cw,
+                  child: r * cols + k < _entries.length
+                      ? _withLines(card(r * cols + k, cw), lines)
+                      : const SizedBox(),
+                ),
+              ],
+            ]),
+          );
+        },
       );
     });
   }
 
+  // Row heights for the grid, worked out once per list, width and style.
+  String? _rowKey;
+  List<double>? _rowHeightsCache;
+  List<int>? _rowLines;
+  List<double>? _rowTops;
+
+  List<double> _rowHeights(int cols, double cw, double gap, String style) {
+    final key = '${identityHashCode(_entries)}|${_entries.length}|$cols|${cw.toStringAsFixed(1)}|$gap|$style|${lk.fontSize}';
+    if (key == _rowKey && _rowHeightsCache != null) return _rowHeightsCache!;
+    final cover = (cw - 2) * 1.42 + 2;
+    final tStyle = CoverCard.titleStyle(cw);
+    final heights = <double>[];
+    final lines = <int>[];
+    for (var i = 0; i < _entries.length; i += cols) {
+      var n = 1;
+      if (style == 'comfortable') {
+        for (var k = i; k < min(i + cols, _entries.length); k++) {
+          if (!fitsOneLine(_entries[k].name, tStyle, cw - 8)) {
+            n = 2;
+            break;
+          }
+        }
+      }
+      lines.add(n);
+      heights.add(cover + (style == 'comfortable' ? CoverCard.textHeight(cw, lines: n) : 0) + 2 + gap);
+    }
+    final tops = <double>[];
+    var y = 0.0;
+    for (final h in heights) {
+      tops.add(y);
+      y += h;
+    }
+    _rowKey = key;
+    _rowHeightsCache = heights;
+    _rowLines = lines;
+    _rowTops = tops;
+    return heights;
+  }
+
+  Widget _withLines(Widget w, int lines) => w is CoverCard
+      ? CoverCard(
+          entry: w.entry,
+          style: w.style,
+          width: w.width,
+          radius: w.radius,
+          fill: w.fill,
+          selected: w.selected,
+          cursor: w.cursor,
+          ticked: w.ticked,
+          anyTicked: w.anyTicked,
+          onTap: w.onTap,
+          onMiddle: w.onMiddle,
+          onMenu: w.onMenu,
+          onTick: w.onTick,
+          lines: lines,
+        )
+      : w;
+
   Future<void> _cardMenu(Entry e, Offset at) async {
     if (e is FolderEntry) return;
     final t = e.cover;
-    final v = await showMenu<String>(
-      context: context,
-      position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx + 1, at.dy + 1),
-      items: [
-        PopupMenuItem(value: 'read', child: Text(e.titles.any((x) => x.inProgress) ? 'Continue reading' : 'Read', style: ts())),
-        PopupMenuItem(value: 'info', child: Text('Show details', style: ts())),
-        const PopupMenuDivider(),
-        PopupMenuItem(value: 'adjust', child: Text('Adjust the cover…', style: ts())),
-        PopupMenuItem(value: 'page', child: Text('Choose the cover page…', style: ts())),
-        const PopupMenuDivider(),
-        PopupMenuItem(value: 'fav', child: Text(e.titles.every((x) => x.favourite) ? 'Not a favourite' : 'Favourite', style: ts())),
-        PopupMenuItem(value: 'mark', child: Text(e.titles.every((x) => x.isRead) ? 'Mark unread' : 'Mark read', style: ts())),
-      ],
-    );
+    final fav = e.titles.every((x) => x.favourite);
+    final read = e.titles.every((x) => x.isRead);
+    final v = await showQuickMenu<String>(context, at, [
+      QuickItem('read', e.titles.any((x) => x.inProgress) ? 'Continue reading' : 'Read', icon: Icons.menu_book_outlined),
+      QuickItem('info', 'Show details', icon: Icons.info_outline),
+      null,
+      QuickItem('adjust', 'Adjust the cover…', icon: Icons.crop_outlined),
+      QuickItem('page', 'Choose the cover page…', icon: Icons.image_outlined),
+      null,
+      QuickItem('fav', fav ? 'Not a favourite' : 'Favourite', icon: fav ? Icons.heart_broken_outlined : Icons.favorite_border),
+      QuickItem('mark', read ? 'Mark unread' : 'Mark read', icon: read ? Icons.remove_done : Icons.done_all),
+    ]);
     if (!mounted) return;
     switch (v) {
       case 'read':
         _read(e);
       case 'info':
-        setState(() => selected = e);
+        setState(() {
+          selected = e;
+          panelOpen = true;
+        });
       case 'adjust':
         await adjustCover(context, t, Look.I.coverRadius);
       case 'page':
@@ -881,7 +960,6 @@ class LibraryPageState extends State<LibraryPage> {
 
   Widget _list() {
     final thumb = (ss.tileSize / 4).clamp(18.0, 160.0);
-    final lead = (selectMode ? 28.0 : 0) + thumb + 8;
     final extent = max(lk.hRow, thumb * 1.4 + 6);
     _cols = 1;
     _rowExtent = extent;
@@ -893,14 +971,12 @@ class LibraryPageState extends State<LibraryPage> {
         child: ListenableBuilder(
           listenable: Settings.I,
           builder: (_, _) {
-            final total = lead + 16 + _cols_.cols.fold<double>(0, (a, c) => a + _cols_.w(c));
             return SizedBox(
-              width: total,
+              width: _cols_.total,
               child: Column(children: [
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  padding: EdgeInsets.zero,
                   child: _cols_.header(
-                    leading: lead,
                     sort: ss.sort,
                     desc: ss.sortDesc,
                     onSort: (key) {
@@ -942,17 +1018,16 @@ class LibraryPageState extends State<LibraryPage> {
       builder: (h) => Listener(
         onPointerDown: (ev) {
           if (ev.buttons & kMiddleMouseButton != 0) _details(e, i);
+          if (ev.buttons & kSecondaryMouseButton != 0) _cardMenu(e, ev.position);
         },
         child: GestureDetector(
           onTap: () => _tap(e, i),
-          onSecondaryTapDown: (d) => _cardMenu(e, d.globalPosition),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
               color: rowColor(i, hover: h, selected: isTicked || (panelOpen && selected?.id == e.id), cursor: cursor == i),
-              border: cursor == i ? Border(left: BorderSide(color: lk.acc, width: 3)) : null,
             ),
-            child: _cols_.row(leading: 0, [
+            foregroundDecoration: cursor == i ? BoxDecoration(border: Border(left: BorderSide(color: lk.acc, width: 3))) : null,
+            child: _cols_.row([
               Row(children: [
                 if (selectMode)
                   SizedBox(
@@ -964,7 +1039,7 @@ class LibraryPageState extends State<LibraryPage> {
                             setState(() => isTicked ? ticked.removeAll(ids) : ticked.addAll(ids));
                           }),
                   ),
-                SizedBox(width: thumb + 8, child: Align(alignment: Alignment.centerLeft,
+                SizedBox(width: thumb + 10, child: Align(alignment: Alignment.centerLeft,
                     child: SizedBox(width: thumb, height: thumb * 1.4, child: e is FolderEntry && !selectMode
                         ? Icon(Icons.folder_outlined, size: min(thumb, 22), color: tk.sec)
                         : CoverThumb(title: t)))),
@@ -982,7 +1057,7 @@ class LibraryPageState extends State<LibraryPage> {
               t.rating > 0 && e is TitleEntry ? Stars(value: t.rating, size: 13) : const SizedBox(),
               Text(reads > 0 ? '×$reads' : '', style: ts(c: tk.sec, tab: true)),
               Text(last > 0 ? dateText(last) : '', style: ts(c: tk.sec, tab: true)),
-              Progress(value: Library.I.entryProgress(e), height: 4),
+              SizedBox(width: double.infinity, child: Progress(value: Library.I.entryProgress(e), height: 4)),
             ]),
           ),
         ),

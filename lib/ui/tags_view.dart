@@ -68,7 +68,7 @@ class _TagsViewState extends State<TagsView> {
             ]),
             const SizedBox(height: 4),
             Expanded(
-              child: ReorderableListView.builder(
+              child: Smooth(builder: (sc) => ReorderableListView.builder(scrollController: sc, 
                 buildDefaultDragHandles: false,
                 itemCount: tags.length,
                 onReorder: (a, b) {
@@ -108,7 +108,7 @@ class _TagsViewState extends State<TagsView> {
                     ),
                   );
                 },
-              ),
+              )),
             ),
           ]),
         ),
@@ -204,7 +204,7 @@ class _TagsViewState extends State<TagsView> {
         child: members.isEmpty
             ? const EmptyState(icon: Icons.sell_outlined, text: 'Nothing in this tag yet. Tick titles in the library and use Tags to add them.')
             : manual
-                ? ReorderableListView.builder(
+                ? Smooth(builder: (sc) => ReorderableListView.builder(scrollController: sc, 
                     buildDefaultDragHandles: false,
                     itemCount: members.length,
                     onReorder: (a, b) {
@@ -249,8 +249,8 @@ class _TagsViewState extends State<TagsView> {
                         ),
                       );
                     },
-                  )
-                : GridView.builder(
+                  ))
+                : Smooth(builder: (sc) => GridView.builder(controller: sc, 
                     gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                       maxCrossAxisExtent: Settings.I.of(s).tileSize,
                       mainAxisSpacing: 10,
@@ -270,7 +270,7 @@ class _TagsViewState extends State<TagsView> {
                       onTap: () => widget.onOpen(entries[i]),
                       onTick: () {},
                     ),
-                  ),
+                  )),
       ),
     ]);
   }
@@ -364,9 +364,9 @@ class _ArtistsViewState extends State<ArtistsView> {
               child: ListenableBuilder(
                 listenable: Settings.I,
                 builder: (_, _) => SizedBox(
-                  width: 24 + _cols.cols.fold<double>(0, (a, c) => a + _cols.w(c)),
+                  width: _cols.total,
                   child: Column(children: [
-                    Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: _cols.header()),
+                    _cols.header(),
                     Expanded(
                       child: ListView.builder(
                         controller: _scroll,
@@ -382,15 +382,15 @@ class _ArtistsViewState extends State<ArtistsView> {
                               child: Container(
                                 decoration: BoxDecoration(
                                   color: rowColor(i, hover: h, cursor: cursor == i),
-                                  border: cursor == i ? Border(left: BorderSide(color: lk.acc, width: 3)) : null,
                                 ),
-                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                                foregroundDecoration:
+                                    cursor == i ? BoxDecoration(border: Border(left: BorderSide(color: lk.acc, width: 3))) : null,
                                 child: _cols.row([
                                   Text(e.key, style: ts(w: FontWeight.w600), overflow: TextOverflow.ellipsis),
                                   Text('${e.value.length}', style: ts(c: tk.sec, tab: true)),
                                   Text('$read', style: ts(c: tk.sec, tab: true)),
                                   a > 0 ? Stars(value: (a * 2).round() / 2, size: 13) : const SizedBox(),
-                                  Progress(value: read / e.value.length, height: 4),
+                                  SizedBox(width: double.infinity, child: Progress(value: read / e.value.length, height: 4)),
                                 ]),
                               ),
                             ),
@@ -416,7 +416,7 @@ class _ArtistsViewState extends State<ArtistsView> {
     Col('progress', 'Progress', 130),
   ]);
   final FocusNode _keys = FocusNode(debugLabel: 'artists');
-  final ScrollController _scroll = ScrollController();
+  final ScrollController _scroll = SmoothScroll();
   int cursor = -1;
 
   @override
@@ -466,7 +466,7 @@ class _CheckTitlesViewState extends State<CheckTitlesView> {
           style: ts(c: tk.sec)),
       const SizedBox(height: 8),
       Expanded(
-        child: ListView.builder(
+        child: Smooth(builder: (sc) => ListView.builder(controller: sc, 
           itemCount: list.length,
           itemBuilder: (_, i) {
             final t = list[i];
@@ -491,7 +491,7 @@ class _CheckTitlesViewState extends State<CheckTitlesView> {
               ]),
             );
           },
-        ),
+        )),
       ),
     ]);
   }
