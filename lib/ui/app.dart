@@ -11,6 +11,7 @@ import '../core/jobs.dart';
 import '../core/library.dart';
 import '../core/log.dart';
 import '../core/settings.dart';
+import '../core/updates.dart';
 import 'appearance_page.dart';
 import 'history_page.dart';
 import 'library_page.dart';
@@ -262,7 +263,7 @@ class _ShellState extends State<Shell> {
                 Expanded(
                   child: Row(children: [
                     if (!nav.railHidden && !nav.panelsHidden) const Rail(),
-                    Expanded(child: _content(nav)),
+                    Expanded(child: Column(children: [const UpdateBanner(), Expanded(child: _content(nav))])),
                   ]),
                 ),
                 if (!nav.panelsHidden) const StatusBar(),
@@ -564,6 +565,8 @@ class StatusBar extends StatelessWidget {
               style: ts(c: Jobs.I.lastFailed ? tk.danger : tk.sec), overflow: TextOverflow.ellipsis),
         ),
         _libCount(),
+        const SizedBox(width: 14),
+        const VersionPill(),
         const SizedBox(width: 10),
         Btn.ghost('Log', icon: Icons.receipt_long_outlined, dense: true, onTap: () => Nav.I.toggle('log')),
       ]);
@@ -838,3 +841,70 @@ Future<void> openReader(BuildContext context, Title t, {List<Title>? context_, i
   Library.I.changed();
 }
 
+
+
+/// The version in the status bar; when a newer one is out, an Update button.
+class VersionPill extends StatelessWidget {
+  const VersionPill({super.key});
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Updates.I,
+        builder: (_, _) {
+          final u = Updates.I;
+          if (u.available) {
+            return Btn.primary('Update to ${u.latest}',
+                icon: Icons.system_update_alt,
+                dense: true,
+                tooltip: 'You have $appVersion. Opens the download page.',
+                onTap: () => Updates.openPage(u.pageUrl!));
+          }
+          return Tooltip(
+            message: u.checking
+                ? 'Checking for updates…'
+                : u.error ?? (u.checkedAt == null ? 'Click to check for updates' : 'Up to date (checked ${timeText(u.checkedAt!.millisecondsSinceEpoch ~/ 1000)})'),
+            child: GestureDetector(
+              onTap: u.check,
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: Text('Shiori $appVersion', style: ts(c: tk.faint, tab: true)),
+              ),
+            ),
+          );
+        },
+      );
+}
+
+/// Shown at the top once a check finds a newer version.
+class UpdateBanner extends StatelessWidget {
+  const UpdateBanner({super.key});
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Updates.I,
+        builder: (_, _) {
+          final u = Updates.I;
+          if (!u.available || u.dismissed) return const SizedBox();
+          return Container(
+            margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+            padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+            decoration: BoxDecoration(
+              color: lk.tint(tk.panel, 0.14),
+              borderRadius: BorderRadius.circular(lk.rPanel),
+              border: Border.all(color: lk.acc.withValues(alpha: 0.45)),
+            ),
+            child: Row(children: [
+              Icon(Icons.new_releases_outlined, color: lk.acc),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text('Shiori ${u.latest} is available. You have $appVersion.',
+                    style: ts(w: FontWeight.w600), overflow: TextOverflow.ellipsis),
+              ),
+              Btn.primary('Update', icon: Icons.system_update_alt, dense: true, onTap: () => Updates.openPage(u.pageUrl!)),
+              const SizedBox(width: 6),
+              IconBtn(Icons.close, tooltip: 'Hide until next time', onTap: () {
+                u.dismiss();
+              }),
+            ]),
+          );
+        },
+      );
+}

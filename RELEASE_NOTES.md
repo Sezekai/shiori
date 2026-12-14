@@ -1,3 +1,15 @@
+# Shiori 1.5.0
+
+## Update checker (PC and phone)
+- **Your version** shows in the status bar on the PC (click it to check again), and in More on the phone.
+- **At startup** Shiori asks GitHub whether a newer version is out. If there is one, a banner appears (at the top on the PC, above the tabs on the phone) with an **Update** button. The status bar also turns into "Update to x.y.z".
+- **Update** opens the release's download page in your browser, so you download and install it yourself. Nothing is downloaded or installed automatically.
+- PC Settings has a new **Updates** section: your version, the newest, Check now, and a link to all releases. The banner's × hides it until the next start.
+
+PC: replace the `App` folder with the new one. Phone: install the new APK over the old one.
+
+---
+
 # Shiori 1.4.0
 
 ## Look

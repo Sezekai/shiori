@@ -10,7 +10,7 @@ There's a Windows app and an Android companion. The phone reads your library fro
 2. Unzip it to `E:\Pictures\`. You get `E:\Pictures\Shiori\App\Shiori.exe`.
 3. Run `Shiori.exe`. No installer and no admin rights are needed.
 
-**Updating:** replace the `App` folder with the new one. Your library, history, settings and covers are kept, because they live outside it.
+**Updating:** Shiori checks for a new version at startup and shows an Update button that opens the download page. Replace the `App` folder with the new one. Your library, history, settings and covers are kept, because they live outside it.
 
 ### On the phone
 

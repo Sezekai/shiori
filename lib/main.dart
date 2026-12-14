@@ -22,12 +22,12 @@ import 'core/paths.dart';
 import 'core/server.dart';
 import 'mobile/mobile_app.dart';
 import 'core/settings.dart';
+import 'core/updates.dart';
 import 'ui/app.dart';
 import 'ui/library_page.dart';
 import 'ui/look.dart';
 import 'ui/reader.dart';
 
-const appVersion = String.fromEnvironment('SHIORI_VERSION', defaultValue: 'dev');
 const _instancePort = 47613;
 final GlobalKey _shotKey = GlobalKey();
 
@@ -91,6 +91,10 @@ Future<void> main(List<String> args) async {
   }
   Library.I.load();
   if (Settings.I.get<bool>('server.on', false)) unawaited(ShioriServer.I.start());
+  // Is there a newer version? (Not during the self-test.)
+  if (!selftest) {
+    Future<void>.delayed(const Duration(seconds: 3), Updates.I.check);
+  }
   Thumbs.I.encoder = makeCover;
   await Thumbs.I.loadIndex().timeout(const Duration(seconds: 15), onTimeout: () {});
 

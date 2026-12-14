@@ -13,6 +13,7 @@ import '../core/log.dart';
 import '../core/paths.dart';
 import '../core/server.dart';
 import '../core/settings.dart';
+import '../core/updates.dart';
 import '../core/yacreader.dart';
 import 'widgets.dart';
 
@@ -226,6 +227,36 @@ class _SettingsPageState extends State<SettingsPage> {
                       ),
                     ]),
                     _phoneGroup(),
+                    _GroupBox('Updates', 'Which version you have, and whether a newer one is out. Updating opens the download page; you install it yourself.', [
+                      ListenableBuilder(
+                        listenable: Updates.I,
+                        builder: (_, _) {
+                          final u = Updates.I;
+                          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('This is Shiori $appVersion.', style: ts(size: 15, w: FontWeight.w600)),
+                            const SizedBox(height: 6),
+                            Text(
+                                u.checking
+                                    ? 'Checking GitHub for a newer version…'
+                                    : u.error ??
+                                        (u.latest == null
+                                            ? 'Not checked yet.'
+                                            : u.available
+                                                ? 'Shiori ${u.latest} is available.'
+                                                : 'Up to date (the newest is ${u.latest}).'),
+                                style: ts(c: u.available ? lk.acc : (u.error != null ? tk.warn : tk.sec))),
+                            const SizedBox(height: 12),
+                            Wrap(spacing: 8, runSpacing: 8, children: [
+                              if (u.available)
+                                Btn.primary('Update to ${u.latest}', icon: Icons.system_update_alt, onTap: () => Updates.openPage(u.pageUrl!)),
+                              Btn('Check now', icon: Icons.refresh, onTap: u.checking ? null : u.check),
+                              Btn.ghost('All releases', icon: Icons.open_in_new,
+                                  onTap: () => Updates.openPage('https://github.com/${Updates.repo}/releases')),
+                            ]),
+                          ]);
+                        },
+                      ),
+                    ]),
                     _group('Storage', 'Everywhere Shiori keeps things, and how much space each uses.', [
                       for (final pl in _places()) _storageRow(pl),
                     ]),
@@ -284,6 +315,7 @@ class _SettingsPageState extends State<SettingsPage> {
     'Phone': Icons.smartphone_outlined,
     'Storage': Icons.sd_storage_outlined,
     'Reset': Icons.restart_alt,
+    'Updates': Icons.system_update_alt,
   };
 
   /// A list of sections on the left; the chosen one on the right.

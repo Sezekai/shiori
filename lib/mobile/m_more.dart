@@ -10,6 +10,7 @@ import '../core/library.dart';
 import '../core/log.dart';
 import '../core/paths.dart';
 import '../core/settings.dart';
+import '../core/updates.dart';
 import '../ui/covers.dart';
 import '../ui/look.dart';
 import '../ui/widgets.dart';
@@ -273,6 +274,31 @@ class MMoreScreen extends StatelessWidget {
             subtitle: Text('Reader, app lock, downloads', style: ts(c: tk.sec, size: 12)),
             onTap: () => go(const MSettingsScreen()),
           ),
+          ListenableBuilder(
+            listenable: Updates.I,
+            builder: (context, _) {
+              final u = Updates.I;
+              return ListTile(
+                leading: Icon(Icons.system_update_alt, color: u.available ? lk.acc : null),
+                title: Text('Shiori $mobileVersion', style: ts()),
+                subtitle: Text(
+                    u.checking
+                        ? 'Checking for updates…'
+                        : u.error != null
+                            ? 'Couldn\'t check for updates'
+                            : u.latest == null
+                                ? 'Tap to check for updates'
+                                : u.available
+                                    ? '${u.latest} is available'
+                                    : 'Up to date',
+                    style: ts(c: u.available ? lk.acc : tk.sec, size: 12)),
+                trailing: u.available
+                    ? FilledButton(onPressed: () => Native.openUpdate(u.pageUrl!), child: const Text('Update'))
+                    : IconButton(icon: const Icon(Icons.refresh), tooltip: 'Check now', onPressed: u.checking ? null : u.check),
+                onTap: u.available ? () => Native.openUpdate(u.pageUrl!) : u.check,
+              );
+            },
+          ),
           ListTile(
             leading: const Icon(Icons.receipt_long_outlined),
             title: Text('Log', style: ts()),
@@ -280,7 +306,7 @@ class MMoreScreen extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.all(16),
-            child: Text('Shiori $mobileVersion · ${Store.I.waiting} change${Store.I.waiting == 1 ? '' : 's'} waiting to sync',
+            child: Text('${Store.I.waiting} change${Store.I.waiting == 1 ? '' : 's'} waiting to sync',
                 style: ts(c: tk.faint, size: 12)),
           ),
         ]);

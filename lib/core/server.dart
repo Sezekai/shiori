@@ -18,6 +18,7 @@ import 'log.dart';
 import 'paths.dart';
 import 'savepage.dart';
 import 'settings.dart';
+import 'updates.dart';
 
 /// Ports the PC and phone talk on. HTTP for everything, UDP to be found.
 const kServerPort = 47811;
@@ -148,7 +149,7 @@ class ShioriServer extends ChangeNotifier {
         return await _send(res, 200, {
           'app': 'shiori',
           'name': Platform.localHostname,
-          'version': const String.fromEnvironment('SHIORI_VERSION', defaultValue: 'dev'),
+          'version': appVersion,
           'paired': device != null,
         });
       }
