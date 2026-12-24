@@ -1,3 +1,24 @@
+# Shiori 1.6.0
+
+**This is the last version you need to install by hand.** From now on, press **Update** and Shiori does the rest.
+
+## Updates from inside the app (PC and phone)
+- A few seconds after Shiori opens (and twice a day while it runs), it checks GitHub. When there's a newer version you see it at the top, in the status bar ("Update to x.y.z"), and in **Settings → About** on the PC or **More → About** on the phone.
+- **Update** shows the new version, its size and what's new. Then it downloads with a progress bar, %, MB done of MB total, speed, time elapsed and time left, and **Stop**.
+- The download is checked: the size must match exactly, the fingerprint must match GitHub's, every file must unzip, and the new version must say it's the version asked for.
+- **PC:** choose **Restart now** or **When I quit Shiori**. Shiori closes, the new version goes in place of the `App` folder, and Shiori opens again. Your library, history, settings and covers aren't touched. If anything goes wrong, the old version is put back and Shiori tells you why the next time it opens.
+- **Phone:** the APK downloads, then Android's installer opens. The first time, Android asks you to allow installing from Shiori.
+- After an update Shiori says "Updated to x.y.z".
+- No "Windows protected your PC" warning: Shiori downloads the file itself.
+
+## Tether
+- Shiori can now be updated from Tether on the phone: its tile shows "Update: x.y.z", and Tether closes Shiori properly, swaps it in and reopens it if it was open.
+- `Shiori.exe --quit` closes a running Shiori properly (saving everything); with nothing running it does nothing.
+
+This time: PC, replace the `App` folder with the new one. Phone, install the new APK over the old one.
+
+---
+
 # Shiori 1.5.0
 
 ## Update checker (PC and phone)

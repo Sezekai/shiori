@@ -22,11 +22,13 @@ import 'core/paths.dart';
 import 'core/server.dart';
 import 'mobile/mobile_app.dart';
 import 'core/settings.dart';
-import 'core/updates.dart';
+import 'core/app_updater.dart';
+import 'core/version.dart';
 import 'ui/app.dart';
 import 'ui/library_page.dart';
 import 'ui/look.dart';
 import 'ui/reader.dart';
+import 'ui/update_ui.dart';
 
 const _instancePort = 47613;
 final GlobalKey _shotKey = GlobalKey();
@@ -34,6 +36,10 @@ final GlobalKey _shotKey = GlobalKey();
 Future<void> main(List<String> args) async {
   if (isMobile) return runMobile();
   final selftest = args.contains('--selftest') || Platform.environment['SHIORI_SELFTEST'] == '1';
+  // "Shiori.exe --quit" asks the copy that's running to close properly (Tether
+  // uses it before an update), and never opens a window itself.
+  final quitOther = args.contains('--quit');
+  final updateTest = args.contains('--selftest-update');
   WidgetsFlutterBinding.ensureInitialized();
 
   // One window only: a second launch brings the first one forward.
@@ -44,16 +50,39 @@ Future<void> main(List<String> args) async {
     } catch (_) {
       try {
         final s = await Socket.connect(InternetAddress.loopbackIPv4, _instancePort, timeout: const Duration(seconds: 2));
-        s.write('show');
+        s.add(utf8.encode(quitOther ? 'quit' : 'show'));
         await s.flush();
         await s.close();
       } catch (_) {}
       exit(0);
     }
+    if (quitOther) {
+      await instance.close();
+      exit(0); // Nothing was running.
+    }
   }
 
   AppPaths.I = AppPaths.resolve();
   AppLog.I.init(AppPaths.I.logs);
+  // Updates from inside the app (app-standards/updates, kit 1). With
+  // --selftest-update (the end-to-end update test in GitHub Actions) it
+  // pretends to be older and asks a local stand-in for GitHub.
+  final env = Platform.environment;
+  AppUpdater.setUp(UpdateConfig(
+    appName: 'Shiori',
+    repo: 'Sezekai/shiori',
+    current: updateTest ? (env['SHIORI_PRETEND_VERSION'] ?? '0.0.1') : appVersion,
+    log: (m, {warn = false}) => warn ? AppLog.I.warn(m) : AppLog.I.info(m),
+  ));
+  if (updateTest) AppUpdater.I.api = env['SHIORI_UPDATE_API'] ?? '';
+  if (args.contains('--selftest-update-done')) {
+    // Started by apply-update.ps1 after the update test: report and stop.
+    final f = File(p.join(AppPaths.I.logs, 'update-selftest.txt'));
+    f.parent.createSync(recursive: true);
+    f.writeAsStringSync('UPDATED $appVersion ${Platform.resolvedExecutable}\n');
+    exit(0);
+  }
+  if (updateTest) await _runUpdateSelftest();
   AppLog.I.info('Shiori $appVersion starting. Data: ${AppPaths.I.data} · Cache: ${AppPaths.I.cache}');
   _finishDataMove();
 
@@ -70,6 +99,9 @@ Future<void> main(List<String> args) async {
   Settings.I.load();
   Look.I.load();
   if (selftest) _prepareSelftest();
+  // Say "Updated to …" once the window is up.
+  final lastVersion = Settings.I.get<String>('lastVersion', '');
+  if (!selftest && appVersion != 'dev' && lastVersion != appVersion) Settings.I.put('lastVersion', appVersion);
 
   // Safe mode after two unclean exits in a row.
   final marker = File(p.join(AppPaths.I.data, 'running.marker'));
@@ -91,10 +123,6 @@ Future<void> main(List<String> args) async {
   }
   Library.I.load();
   if (Settings.I.get<bool>('server.on', false)) unawaited(ShioriServer.I.start());
-  // Is there a newer version? (Not during the self-test.)
-  if (!selftest) {
-    Future<void>.delayed(const Duration(seconds: 3), Updates.I.check);
-  }
   Thumbs.I.encoder = makeCover;
   await Thumbs.I.loadIndex().timeout(const Duration(seconds: 15), onTimeout: () {});
 
@@ -121,12 +149,20 @@ Future<void> main(List<String> args) async {
     await windowManager.setPreventClose(true);
   }
 
+  UpdateHost.context = () => navKey.currentContext;
+  UpdateHost.quit = () => windowManager.close();
   instance?.listen((s) {
-    s.listen((_) async {
+    final said = <int>[];
+    s.listen(said.addAll, onDone: () async {
+      if (utf8.decode(said, allowMalformed: true).trim() == 'quit') {
+        AppLog.I.info('Asked to close by another program (Shiori.exe --quit).');
+        await windowManager.close();
+        return;
+      }
       await windowManager.show();
       await windowManager.restore();
       await windowManager.focus();
-    });
+    }, onError: (_) {});
   });
 
   runApp(RepaintBoundary(key: _shotKey, child: const ShioriApp()));
@@ -135,6 +171,16 @@ Future<void> main(List<String> args) async {
     if (selftest) {
       await _runSelftest();
       return;
+    }
+    // Updates: check a few seconds in (then twice a day), say what the last
+    // update did, and tidy up a minute in, once apply-update.ps1 has surely finished.
+    checkForUpdatesRegularly();
+    Timer(const Duration(seconds: 3), () => reportUpdateOnStart(lastVersion: lastVersion, result: null));
+    if (Platform.isWindows) {
+      Timer(const Duration(seconds: 60), () {
+        final r = AppUpdater.I.finishOnStart();
+        if (r != null && !r.ok) reportUpdateOnStart(lastVersion: '', result: r);
+      });
     }
     if (safeMode) {
       Settings.I.watchFolders = false;
@@ -206,6 +252,12 @@ class _WindowKeeper with WindowListener {
       await ShioriServer.I.stop();
     } catch (_) {}
     Jobs.I.stop();
+    // "When I quit": put the downloaded update in place as Shiori closes.
+    if (installOnQuit && AppUpdater.I.ready) {
+      try {
+        await AppUpdater.I.install(restart: false);
+      } catch (_) {}
+    }
     try {
       Db.I.close();
     } catch (_) {}
@@ -503,4 +555,35 @@ Future<void> _screenshot(String name) async {
   } catch (e) {
     AppLog.I.warn('Self-test screenshot failed: $e');
   }
+}
+
+
+/// The end-to-end update test (GitHub Actions): pretends to be an old version,
+/// finds the "new" release on a local server, downloads, checks and installs it,
+/// and restarts into it with --selftest-update-done. The workflow then checks
+/// the App folder holds the new version.
+Future<void> _runUpdateSelftest() async {
+  final u = AppUpdater.I;
+  void say(String m) => AppLog.I.info('Update test: $m');
+  say('this copy pretends to be ${u.cfg.current}; asking ${u.api}');
+  await u.check();
+  if (!u.available) {
+    say('FAILED: no newer version found (${u.checkError ?? u.latest?.version})');
+    await AppLog.I.flush();
+    exit(2);
+  }
+  final ok = await u.download(onProgress: (d, t) {});
+  if (!ok) {
+    say('FAILED: ${u.error}');
+    await AppLog.I.flush();
+    exit(3);
+  }
+  say('downloaded ${u.received} bytes in ${u.elapsed.inMilliseconds} ms; installing');
+  if (!await u.install(restart: true, restartArgs: '--selftest-update-done')) {
+    say('FAILED: ${u.error}');
+    await AppLog.I.flush();
+    exit(4);
+  }
+  await AppLog.I.flush();
+  exit(0);
 }

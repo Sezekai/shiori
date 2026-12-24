@@ -14,7 +14,9 @@ import '../core/library.dart';
 import '../core/log.dart';
 import '../core/paths.dart';
 import '../core/settings.dart';
-import '../core/updates.dart';
+import '../core/app_updater.dart';
+import '../core/version.dart';
+import '../ui/update_ui.dart';
 import '../ui/look.dart';
 import '../ui/widgets.dart';
 import 'lock.dart';
@@ -64,7 +66,24 @@ Future<void> runMobile({Widget? Function()? testHome}) async {
   Pc.I.start();
   Native.init();
   final selftest = Platform.environment['SHIORI_SELFTEST'] == '1';
-  if (!selftest) Future<void>.delayed(const Duration(seconds: 3), Updates.I.check);
+  // Updates from inside the app (app-standards/updates, kit 1): the APK
+  // downloads and Android's installer opens.
+  AppUpdater.setUp(UpdateConfig(
+    appName: 'Shiori',
+    repo: 'Sezekai/shiori',
+    current: appVersion,
+    log: (m, {warn = false}) => warn ? AppLog.I.warn(m) : AppLog.I.info(m),
+  ));
+  UpdateHost.phone = true;
+  UpdateHost.context = () => mNavKey.currentContext;
+  UpdateHost.say = (m, {error = false}) => mToast(m);
+  UpdateHost.openUrl = Native.openUrl;
+  final lastVersion = Settings.I.get<String>('lastVersion', '');
+  if (!selftest && appVersion != 'dev' && lastVersion != appVersion) Settings.I.put('lastVersion', appVersion);
+  if (!selftest) {
+    checkForUpdatesRegularly();
+    Timer(const Duration(seconds: 3), () => reportUpdateOnStart(lastVersion: lastVersion, result: null));
+  }
   if (Platform.isLinux || Platform.isWindows) {
     // Testing on the PC: a phone-shaped window.
     await windowManager.ensureInitialized();
@@ -109,8 +128,6 @@ class Native {
       await channel.invokeMethod('openUrl', url);
     } catch (_) {}
   }
-
-  static Future<void> openUpdate(String url) => Updates.openPage(url, android: openUrl);
 
   static Future<String> deviceName() async {
     if (!Platform.isAndroid) return Platform.localHostname;
@@ -217,7 +234,7 @@ class _MobileShellState extends State<MobileShell> {
         ]),
       ),
       bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
-        const MUpdateBanner(),
+        const UpdateBanner(),
         const JobBar(),
         NavigationBar(
           selectedIndex: tab,
@@ -530,32 +547,4 @@ Future<bool> mConfirm(BuildContext context, String title, String body, String ye
     ),
   );
   return r == true;
-}
-
-
-/// Shown above the tabs once a check finds a newer version.
-class MUpdateBanner extends StatelessWidget {
-  const MUpdateBanner({super.key});
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-        listenable: Updates.I,
-        builder: (_, _) {
-          final u = Updates.I;
-          if (!u.available || u.dismissed) return const SizedBox();
-          return Container(
-            color: lk.tint(tk.panel, 0.16),
-            padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
-            child: Row(children: [
-              Icon(Icons.new_releases_outlined, color: lk.acc, size: 20),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text('Shiori ${u.latest} is available (you have $appVersion)',
-                    style: ts(w: FontWeight.w600, size: 13), maxLines: 2),
-              ),
-              FilledButton(onPressed: () => Native.openUpdate(u.pageUrl!), child: const Text('Update')),
-              IconButton(icon: Icon(Icons.close, color: tk.sec), tooltip: 'Hide', onPressed: u.dismiss),
-            ]),
-          );
-        },
-      );
 }

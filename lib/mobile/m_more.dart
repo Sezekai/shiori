@@ -10,7 +10,8 @@ import '../core/library.dart';
 import '../core/log.dart';
 import '../core/paths.dart';
 import '../core/settings.dart';
-import '../core/updates.dart';
+import '../core/app_updater.dart';
+import '../ui/update_ui.dart';
 import '../ui/covers.dart';
 import '../ui/look.dart';
 import '../ui/widgets.dart';
@@ -275,27 +276,27 @@ class MMoreScreen extends StatelessWidget {
             onTap: () => go(const MSettingsScreen()),
           ),
           ListenableBuilder(
-            listenable: Updates.I,
+            listenable: AppUpdater.I,
             builder: (context, _) {
-              final u = Updates.I;
+              final u = AppUpdater.I;
               return ListTile(
-                leading: Icon(Icons.system_update_alt, color: u.available ? lk.acc : null),
-                title: Text('Shiori $mobileVersion', style: ts()),
+                leading: Icon(Icons.info_outline, color: u.available ? lk.acc : null),
+                title: Text('About · Shiori $mobileVersion', style: ts()),
                 subtitle: Text(
-                    u.checking
-                        ? 'Checking for updates…'
-                        : u.error != null
-                            ? 'Couldn\'t check for updates'
-                            : u.latest == null
-                                ? 'Tap to check for updates'
-                                : u.available
-                                    ? '${u.latest} is available'
-                                    : 'Up to date',
+                    u.busy
+                        ? 'Downloading the update…'
+                        : u.ready
+                            ? '${u.latest!.version} is downloaded: tap to install'
+                            : u.available
+                                ? '${u.latest!.version} is out'
+                                : u.checkedAt != null
+                                    ? 'This is the newest version'
+                                    : 'Version and updates',
                     style: ts(c: u.available ? lk.acc : tk.sec, size: 12)),
-                trailing: u.available
-                    ? FilledButton(onPressed: () => Native.openUpdate(u.pageUrl!), child: const Text('Update'))
-                    : IconButton(icon: const Icon(Icons.refresh), tooltip: 'Check now', onPressed: u.checking ? null : u.check),
-                onTap: u.available ? () => Native.openUpdate(u.pageUrl!) : u.check,
+                trailing: u.available && !u.busy
+                    ? FilledButton(onPressed: startUpdate, child: Text(u.ready ? 'Install' : 'Update'))
+                    : null,
+                onTap: () => go(const MAboutScreen()),
               );
             },
           ),
@@ -682,3 +683,26 @@ class MLogScreen extends StatelessWidget {
   }
 }
 
+
+
+/// The version, and updating from inside the app.
+class MAboutScreen extends StatelessWidget {
+  const MAboutScreen({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text('About', style: ts(size: 17, w: FontWeight.w700))),
+        body: ListView(padding: const EdgeInsets.all(16), children: [
+          Row(children: [
+            const ShioriLogo(size: 44),
+            const SizedBox(width: 12),
+            Text('Shiori', style: ts(size: 22, w: FontWeight.w800)),
+          ]),
+          const SizedBox(height: 18),
+          const UpdateBox(),
+          const SizedBox(height: 18),
+          Text(
+              'Update downloads the new version from GitHub, checks it, then opens Android\'s installer. Your library, history and downloads stay as they are.',
+              style: ts(c: tk.faint, size: 12)),
+        ]),
+      );
+}

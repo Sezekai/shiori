@@ -10,7 +10,7 @@ There's a Windows app and an Android companion. The phone reads your library fro
 2. Unzip it to `E:\Pictures\`. You get `E:\Pictures\Shiori\App\Shiori.exe`.
 3. Run `Shiori.exe`. No installer and no admin rights are needed.
 
-**Updating:** Shiori checks for a new version at startup and shows an Update button that opens the download page. Replace the `App` folder with the new one. Your library, history, settings and covers are kept, because they live outside it.
+**Updating:** press **Update**. Shiori checks for a new version a few seconds after it opens (and twice a day while it runs), and says so at the top, in the status bar, and in Settings → About. Update shows the size and what's new, downloads with a progress bar, checks the download, then closes, puts the new version in place of `App`, and opens again. If anything goes wrong, the old version is put back. **Tether** can do the same from the phone. By hand: replace the `App` folder with the new one. Either way, your library, history, settings and covers are kept, because they live outside `App`.
 
 ### On the phone
 
@@ -19,7 +19,7 @@ There's a Windows app and an Android companion. The phone reads your library fro
 3. Open Shiori on the phone. It finds the PC on the WiFi. Press **Pair a phone** on the PC and type the 6-digit code on the phone.
 4. The first sync brings over the library, history and every cover, with a progress bar.
 
-**Updating:** install the new APK over the old one. Everything on the phone is kept.
+**Updating:** press **Update** (in the banner, or More → About). The APK downloads with a progress bar and is checked, then Android's installer opens; the first time, Android asks to allow installing from Shiori. By hand: install the new APK over the old one. Everything on the phone is kept.
 
 ## Where things live
 
@@ -132,4 +132,5 @@ Press **K** in the app for the full list.
 - `Shiori.exe --selftest` (CI runs it on the built app) makes sample books, scans them, makes covers, opens the reader, and takes screenshots of each screen into the data folder's `logs\`. Use `SHIORI_ROOT` and `SHIORI_DATA` to point it at test folders.
 - The PC self-test also checks the phone server. With `SHIORI_STAY_FOR_PHONE=<file>` it keeps serving; then run the build with `SHIORI_MOBILE=1 SHIORI_SELFTEST=1 SHIORI_PC_FILE=<file>` to run the phone app in a phone-sized window against it (pair, sync, read, save, download, offline, reconnect) with screenshots.
 - GitHub Actions builds on every push to `main`: the Windows app (tests, 7-Zip, self-test) and the Android APK, and publishes both in a release named after the version in `pubspec.yaml`. Raise the version for every release.
+- Updates from inside the app follow `app-standards/updates` (kit 1): `lib/core/app_updater.dart`, `tools/updates/apply-update.ps1` and `tools/updates/test-update.ps1` are copied in unchanged. The release zip's `App\` holds `apply-update.ps1` and `app-info.json`. `Shiori.exe --quit` closes a running copy properly (Tether uses it). `--selftest-update` / `--selftest-update-done` are the CI test hooks (`SHIORI_PRETEND_VERSION`, `SHIORI_UPDATE_API`); the workflow runs `test-update.ps1` before publishing.
 - The APK is signed with the key in the `ANDROID_KEYSTORE` (base64 of the .jks) and `ANDROID_KEYSTORE_PASSWORD` secrets, so each version installs over the last.

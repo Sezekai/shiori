@@ -18,7 +18,7 @@ import 'log.dart';
 import 'paths.dart';
 import 'savepage.dart';
 import 'settings.dart';
-import 'updates.dart';
+import 'version.dart';
 
 /// Ports the PC and phone talk on. HTTP for everything, UDP to be found.
 const kServerPort = 47811;
