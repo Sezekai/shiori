@@ -1,3 +1,11 @@
+# Shiori 1.6.2
+
+Moves Shiori to update kit 1.3 (app-standards/updates). Nothing else in the app changes.
+
+- If an update can't be installed, it stays downloaded and ready to try again. The shared updater now does this itself, so Shiori's own workaround from 1.6.1 is gone. On the PC and the phone you still see why it failed, and Shiori stays open.
+
+---
+
 # Shiori 1.6.1
 
 Moves Shiori to update kit 1.2 (app-standards/updates). Nothing else in the app changes.

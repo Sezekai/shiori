@@ -19,7 +19,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        // Kit 1.2 (app-standards/updates/flutter/MainActivity.kt, unchanged since kit 1): opens Android's
+        // Kit 1.3 (app-standards/updates/flutter/MainActivity.kt, unchanged since kit 1): opens Android's
         // installer for the APK app_updater.dart downloaded.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app_updater").setMethodCallHandler { call, result ->
             try {

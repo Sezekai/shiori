@@ -1,5 +1,5 @@
 // Shiori's update screens, on the PC and the phone, built on the kit's
-// app_updater.dart (app-standards/updates, kit 1.2): ask with the size and
+// app_updater.dart (app-standards/updates, kit 1.3): ask with the size and
 // what's new, download as a job with the full progress display and Stop,
 // then "Restart now" / "When I quit" (PC) or Install (phone), and
 // "Updated to …" on the next start.
@@ -48,19 +48,6 @@ class UpdateHost {
 
 /// "When I quit": install the downloaded update when Shiori closes.
 bool installOnQuit = false;
-
-/// Bumped when the update is put back to ready after a failed install.
-final ValueNotifier<int> _retry = ValueNotifier(0);
-Listenable get _watch => Listenable.merge([_u, _retry]);
-
-/// A failed install leaves the downloaded update untouched, so it stays ready
-/// to try again (the kit marks it failed, which would mean downloading again).
-void _keepReady() {
-  if (_u.phase == UpdatePhase.failed) {
-    _u.phase = UpdatePhase.ready;
-    _retry.value++;
-  }
-}
 
 Future<void> _showInstallError(String message) async {
   final open = await _ask<bool>('The update couldn\'t be installed', Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -214,16 +201,9 @@ Future<void> finishUpdate() async {
   if (!_u.ready) return;
   final v = _u.latest!.version;
   if (UpdateHost.phone) {
-    if (await _u.install()) return;
-    final msg = _u.error ?? 'Android\'s installer couldn\'t be opened.';
-    if (_u.phase == UpdatePhase.failed) {
-      // The installer didn't open: say why, and keep the APK ready.
-      _keepReady();
-      await _showInstallError(msg);
-    } else {
-      // Android wants permission first; its settings page is opening.
-      UpdateHost.say(msg);
-    }
+    // If the installer can't open (or Android wants permission first), say why.
+    // The kit keeps the update ready to try again.
+    if (!await _u.install()) await _showInstallError(_u.error ?? 'Android\'s installer couldn\'t be opened.');
     return;
   }
   final now = await _ask<bool>(
@@ -241,9 +221,8 @@ Future<void> finishUpdate() async {
     if (await _u.install(restart: true)) {
       UpdateHost.quit();
     } else {
-      final msg = _u.error ?? 'The update couldn\'t be started.';
-      _keepReady();
-      await _showInstallError(msg);
+      // Shiori stays open, its jobs keep running, and the kit keeps the update ready.
+      await _showInstallError(_u.error ?? 'The update couldn\'t be started.');
     }
   } else if (now == false) {
     installOnQuit = true;
@@ -257,7 +236,7 @@ class UpdateBox extends StatelessWidget {
   const UpdateBox({super.key});
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: _watch,
+        listenable: _u,
         builder: (_, _) {
           final u = _u;
           final r = u.latest;
@@ -345,7 +324,7 @@ class UpdateBanner extends StatelessWidget {
   static bool _hidden = false;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: _watch,
+        listenable: _u,
         builder: (_, _) {
           final u = _u;
           if (!u.available || _hidden || u.busy) return const SizedBox();
@@ -388,7 +367,7 @@ class UpdateChip extends StatelessWidget {
   const UpdateChip({super.key});
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: _watch,
+        listenable: _u,
         builder: (_, _) {
           final u = _u;
           if (u.available && !u.busy) {

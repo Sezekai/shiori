@@ -66,7 +66,7 @@ Future<void> runMobile({Widget? Function()? testHome}) async {
   Pc.I.start();
   Native.init();
   final selftest = Platform.environment['SHIORI_SELFTEST'] == '1';
-  // Updates from inside the app (app-standards/updates, kit 1.2): the APK
+  // Updates from inside the app (app-standards/updates, kit 1.3): the APK
   // downloads and Android's installer opens.
   AppUpdater.setUp(UpdateConfig(
     appName: 'Shiori',

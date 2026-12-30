@@ -64,7 +64,7 @@ Future<void> main(List<String> args) async {
 
   AppPaths.I = AppPaths.resolve();
   AppLog.I.init(AppPaths.I.logs);
-  // Updates from inside the app (app-standards/updates, kit 1.2). With
+  // Updates from inside the app (app-standards/updates, kit 1.3). With
   // --selftest-update (the end-to-end update test in GitHub Actions) it
   // pretends to be older and asks a local stand-in for GitHub.
   final env = Platform.environment;
