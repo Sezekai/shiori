@@ -64,7 +64,7 @@ Future<void> main(List<String> args) async {
 
   AppPaths.I = AppPaths.resolve();
   AppLog.I.init(AppPaths.I.logs);
-  // Updates from inside the app (app-standards/updates, kit 1). With
+  // Updates from inside the app (app-standards/updates, kit 1.2). With
   // --selftest-update (the end-to-end update test in GitHub Actions) it
   // pretends to be older and asks a local stand-in for GitHub.
   final env = Platform.environment;
@@ -255,8 +255,12 @@ class _WindowKeeper with WindowListener {
     // "When I quit": put the downloaded update in place as Shiori closes.
     if (installOnQuit && AppUpdater.I.ready) {
       try {
-        await AppUpdater.I.install(restart: false);
-      } catch (_) {}
+        if (!await AppUpdater.I.install(restart: false)) {
+          AppLog.I.warn('The update couldn\'t be installed while closing: ${AppUpdater.I.error ?? 'unknown reason'}');
+        }
+      } catch (e) {
+        AppLog.I.warn('The update couldn\'t be installed while closing: $e');
+      }
     }
     try {
       Db.I.close();

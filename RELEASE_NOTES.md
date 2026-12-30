@@ -1,3 +1,16 @@
+# Shiori 1.6.1
+
+Moves Shiori to update kit 1.2 (app-standards/updates). Nothing else in the app changes.
+
+## Updates
+- **Restart now** starts the install first, and Shiori only closes once it has started. If it can't start, Shiori stays open with your place and anything running untouched, shows why, and keeps the downloaded update ready to try again (or open the download page).
+- **When I quit Shiori**: the update goes in as Shiori closes; if it can't, the reason is written to the log.
+- **Phone:** if Android's installer can't open, Shiori says why and keeps the update ready.
+- A new version is only offered once its file for your device (Windows or phone) is on GitHub, so Update never fails because a file isn't there yet.
+- The tidy-up a minute after start-up no longer clears an update you've started downloading.
+
+---
+
 # Shiori 1.6.0
 
 **This is the last version you need to install by hand.** From now on, press **Update** and Shiori does the rest.
